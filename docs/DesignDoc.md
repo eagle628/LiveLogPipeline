@@ -330,3 +330,30 @@ flowchart TD
 - **設定バインド**: appsettings.json セクションへのバインド方法と、`AddFilter<T>` に使う Provider 型 / エイリアス名。`IncludedEventIds` は `EventId.Id` のみで判定する。
 - **内部型**: Channel 用の内部ラッパー（ScopeId 付き、SequenceId 未採番）。
 - **その他**: `ILiveLogPipeline.Dispose` を Root に公開してよいか（Scoped のみに持たせる案あり）、`ManagedThreadId` は Producer スレッドで取得する、Safe パスの配列は購読者がいない場合は生成しない。
+
+## 設計判断：Event Dispatch & Concurrency Design (Safe / Fast Paths)
+
+### 同期ディスパッチと順序保証（TOCTOU・追い越し防止）
+
+- **採用方針**:
+  - イベント発火（`LogBatchReceived` / `LogBatchReceivedFast`）は、`LiveLogPipelineCore` の内部ロック（`lock (_lock)`）を保持したまま同期的に実行する。
+- **採用理由（Why）**:
+  - ロック外でイベントを発火する構造にすると、タイマー満了スレッド（`FlushCallback`）と上限到達スレッド（`Push`）がロック解放直後にすれ違い、新しいバッチが古いバッチを追い越して通知される（順序逆転 / TOCTOU）リスクが生じるため。
+  - 内部ロック内で「バッチの切り出し」から「ハンドラ呼び出し」までを直列化することで、追加のワーカースレッドや待機キューを増やさずに厳密な FIFO 順序と `ReadOnlySpan<LogEntry>` のシングルスレッド実行を保証する。
+
+### Safe パスのメモリ所有権と非同期互換性
+
+- **設計意図**:
+  - Safe パス（`LogBatchReceived`）はバッチごとに独立したヒープ配列（`LogEntry[]`）を生成して `LogBatchEventArgs` で引き渡す。
+  - これにより、配列の参照寿命を気にせず `Dispatcher.InvokeAsync`、`Task.Run`、または `async void` イベントハンドラへ安全に持ち出すことができる。
+- **例外隔離**:
+  - 購読者側の例外でパイプライン本体や他の購読者への通知が停止しないよう、`GetInvocationList()` で購読者ごとに個別の `try-catch` で隔離する。
+
+### 購読者側の利用規約（トレードオフ）
+
+- **ハンドラ内でのブロッキング禁止**:
+  - イベントはパイプラインの内部ロック内で同期呼び出しされるため、購読側で重たい同期処理を行わないこと。重い処理や UI 更新を行う場合は、受け取った配列の参照をそのまま非同期処理（`Dispatcher.InvokeAsync` 等）へ逃がしてハンドラ自体は即座に制御を返すこと。
+- **デッドロック回避**:
+  - イベントハンドラ内で別スレッドの完了を同期待機（`.Wait()` / `.GetResult()`）し、その別スレッドから同一パイプラインの `GetSnapshot()` や `CopyTo()` を呼び出すとデッドロックが発生するため禁止とする。
+- **`async void` 購読時の例外処理**:
+  - `async void` ハンドラを登録した場合、最初の `await` に到達した時点でロックは即座に解放されるが、`await` 再開後に発生した例外はライブラリ側の `try-catch` では捕捉できないため、購読者側でハンドラ全体を `try-catch` すること。
