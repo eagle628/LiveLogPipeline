@@ -15,6 +15,7 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
 
     private readonly TimeSpan _flushInterval;
     private readonly int _maxBatchSize;
+    private readonly BatchMode _batchMode;
 
     private readonly LogEntry[] _pendingLogEntries;
     private int _pendingLogEntriesCount;
@@ -34,6 +35,7 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
 
         _flushInterval = options.Value.FlushInterval;
         _maxBatchSize = options.Value.MaxBatchSize;
+        _batchMode = options.Value.Mode;
 
         _pendingLogEntries = new LogEntry[_maxBatchSize];
         _pendingLogEntriesCount = 0;
@@ -148,7 +150,7 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
             _top++;
             _top &= _mask;
 
-            if (!_isTimerRunning)
+            if (!_isTimerRunning || _batchMode == BatchMode.Debounce)
             {
                 _ = _flushTimer.Change(_flushInterval, Timeout.InfiniteTimeSpan);
                 _isTimerRunning = true;
