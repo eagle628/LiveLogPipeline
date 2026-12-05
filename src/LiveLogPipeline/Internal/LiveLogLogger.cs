@@ -43,9 +43,13 @@ internal class LiveLogLogger : ILogger
             return;
         }
         // early return if options does not include event id
-        if (_options.IncludedEventIds is not null && !_options.IncludedEventIds.Contains(eventId.Id))
+        // EventIds is empty, we should allow all event ids
+        if (_options.IncludedEventIds is not null)
         {
-            return;
+            if (_options.IncludedEventIds.Count > 0 && !_options.IncludedEventIds.Contains(eventId.Id))
+            {
+                return;
+            }
         }
 
         // early return if the formatted message is empty
