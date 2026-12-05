@@ -9,16 +9,23 @@ internal sealed class LiveLogLoggerProvider : ILoggerProvider
 {
     private readonly LiveLogRouter _router;
     private readonly LiveLogPipelineOptions _options;
+    private readonly LiveLogScopeContext _scopeContext;
     private readonly ConcurrentDictionary<string, ILogger> _loggers;
-    public LiveLogLoggerProvider(LiveLogRouter router, IOptions<LiveLogPipelineOptions> options)
+    public LiveLogLoggerProvider(
+        LiveLogRouter router,
+        IOptions<LiveLogPipelineOptions> options,
+        LiveLogScopeContext scopeContext)
     {
         _router = router;
         _options = options.Value;
+        _scopeContext = scopeContext;
         _loggers = new ConcurrentDictionary<string, ILogger>();
     }
     public ILogger CreateLogger(string categoryName)
     {
-        return _loggers.GetOrAdd(categoryName, name => new LiveLogLogger(name, _router, _options));
+        return _loggers.GetOrAdd(
+            categoryName,
+            name => new LiveLogLogger(name, _router, _options, _scopeContext));
     }
 
     public void Dispose()

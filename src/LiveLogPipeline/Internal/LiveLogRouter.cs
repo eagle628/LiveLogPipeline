@@ -1,11 +1,12 @@
+using System.Collections.Concurrent;
 using System.Threading.Channels;
-using System.Threading;
 
 namespace LiveLogPipeline.Internal;
 
 internal sealed class LiveLogRouter : IDisposable
 {
     private readonly LiveLogPipelineCore _pipelineCore;
+    private readonly ConcurrentDictionary<long, LiveLogPipelineCore> _scopedPipelines = new();
 
     private readonly Channel<LogEnvelope> _buffer;
     private readonly CancellationTokenSource _stop = new();
@@ -25,7 +26,18 @@ internal sealed class LiveLogRouter : IDisposable
     }
     public void Push(LogEnvelope entry)
     {
-        _ = _buffer.Writer.WriteAsync(entry);
+        _ = _buffer.Writer.TryWrite(entry);
+    }
+    public void Register(long scopeId, LiveLogPipelineCore pipeline)
+    {
+        if (!_scopedPipelines.TryAdd(scopeId, pipeline))
+        {
+            throw new InvalidOperationException($"Scope {scopeId} is already registered.");
+        }
+    }
+    public void Unregister(long scopeId)
+    {
+        _ = _scopedPipelines.TryRemove(scopeId, out _);
     }
     private async Task ProcessBufferAsync(CancellationToken cancellationToken)
     {
@@ -35,6 +47,11 @@ internal sealed class LiveLogRouter : IDisposable
         {
             var logEntry = Convert(envelope, sequenceId);
             _pipelineCore.Push(logEntry);
+            if (envelope.ScopeId is long scopeId
+                && _scopedPipelines.TryGetValue(scopeId, out var scopedPipeline))
+            {
+                scopedPipeline.Push(logEntry);
+            }
             sequenceId++;
         }
     }

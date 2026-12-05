@@ -17,6 +17,8 @@ public static class LiveLogPipelineBuilderExtensions
         builder.Services.TryAddSingleton<LiveLogPipelineCore>();
         builder.Services.TryAddSingleton<ILiveLogPipeline>(provider => provider.GetRequiredService<LiveLogPipelineCore>());
         builder.Services.TryAddSingleton<LiveLogRouter>();
+        builder.Services.TryAddSingleton<LiveLogScopeContext>();
+        builder.Services.TryAddScoped<IScopedLiveLogPipeline, ScopedLiveLogPipeline>();
         builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, LiveLogLoggerProvider>());
         builder.Services.TryAddSingleton(TimeProvider.System);
         

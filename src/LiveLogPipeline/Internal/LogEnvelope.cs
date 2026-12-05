@@ -7,5 +7,6 @@ internal readonly record struct LogEnvelope(
     EventId EventId,
     string Category,
     string Message,
+    long? ScopeId,
     Exception? Exception = null,
     int ManagedThreadId = 0);

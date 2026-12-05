@@ -7,12 +7,18 @@ internal class LiveLogLogger : ILogger
     private readonly string _categoryName;
     private readonly LiveLogRouter _router;
     private readonly LiveLogPipelineOptions _options;
+    private readonly LiveLogScopeContext _scopeContext;
 
-    public LiveLogLogger(string categoryName, LiveLogRouter router, LiveLogPipelineOptions options)
+    public LiveLogLogger(
+        string categoryName,
+        LiveLogRouter router,
+        LiveLogPipelineOptions options,
+        LiveLogScopeContext scopeContext)
     {
         _categoryName = categoryName;
         _router = router;
         _options = options;
+        _scopeContext = scopeContext;
     }
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull
     {
@@ -56,6 +62,7 @@ internal class LiveLogLogger : ILogger
             eventId,
             _categoryName,
             message,
+            _scopeContext.CurrentScopeId,
             exception,
             Environment.CurrentManagedThreadId);
         _router.Push(envelope);
