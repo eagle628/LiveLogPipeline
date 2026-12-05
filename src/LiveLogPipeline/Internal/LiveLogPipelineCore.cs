@@ -80,6 +80,12 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
                 _isTimerRunning = false;
             }
             _flushTimer.Dispose();
+            Array.Clear(_buffer);
+            Array.Clear(_pendingLogEntries);
+            _count = 0;
+            _pendingLogEntriesCount = 0;
+            LogBatchReceived = null;
+            LogBatchReceivedFast = null;
         }
     }
 
