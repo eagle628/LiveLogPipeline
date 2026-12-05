@@ -119,8 +119,11 @@ public interface ILiveLogPipeline : IDisposable
     /// <summary>現在バッファ内に保持されている有効なログ件数を取得します。</summary>
     int Count { get; }
 
-    /// <summary>バッファの最大保持可能件数（MinimumRetainedEntryCount）を取得します。</summary>
-    int MinimumRetainedEntryCount { get; }
+    /// <summary>
+    /// 実際に確保されたバッファ容量を取得します。
+    /// MinimumRetainedEntryCount を満たすよう、2 の累乗へ切り上げた件数です。
+    /// </summary>
+    int Capacity { get; }
 
     // =========================================================================
     // Push 型（リアルタイム配信）
