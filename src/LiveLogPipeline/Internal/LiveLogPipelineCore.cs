@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using Microsoft.Extensions.Options;
 
@@ -185,21 +186,51 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
             _isTimerRunning = false;
         }
 
-        var batch = DrainPendingBatchLocked();
-        if (batch is not null)
-        {
-            InvokeSafeHandlers(batch);
-        }
-    }
-
-    private void InvokeSafeHandlers(LogEntry[] batch)
-    {
-        Action<LogBatchEventArgs>? handler = LogBatchReceived;
-        if (handler is null)
+        int batchCount = _pendingLogEntriesCount;
+        if (batchCount == 0)
         {
             return;
         }
 
+        Action<LogBatchEventArgs>? safeHandler = LogBatchReceived;
+        LogBatchSpanAction? fastHandler = LogBatchReceivedFast;
+
+        LogEntry[]? safeBatch = safeHandler is null
+            ? null
+            : _pendingLogEntries.AsSpan(0, batchCount).ToArray();
+        LogEntry[]? fastBatch = null;
+
+        if (fastHandler is not null)
+        {
+            fastBatch = ArrayPool<LogEntry>.Shared.Rent(batchCount);
+            _pendingLogEntries.AsSpan(0, batchCount).CopyTo(fastBatch);
+        }
+
+        Array.Clear(_pendingLogEntries, 0, batchCount);
+        _pendingLogEntriesCount = 0;
+
+        if (fastBatch is not null)
+        {
+            try
+            {
+                InvokeFastHandlers(fastHandler, fastBatch.AsSpan(0, batchCount));
+            }
+            finally
+            {
+                ArrayPool<LogEntry>.Shared.Return(fastBatch, clearArray: true);
+            }
+        }
+
+        if (safeBatch is not null)
+        {
+            InvokeSafeHandlers(safeHandler!, safeBatch);
+        }
+    }
+
+    private static void InvokeSafeHandlers(
+        Action<LogBatchEventArgs> handler,
+        LogEntry[] batch)
+    {
         var args = new LogBatchEventArgs(batch);
 
         // .NET 9++ optimization
@@ -222,25 +253,36 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
             catch { }
         }
     }
-    private LogEntry[]? DrainPendingBatchLocked()
+
+    private static void InvokeFastHandlers(
+        LogBatchSpanAction? handler,
+        ReadOnlySpan<LogEntry> batch)
     {
-        if (_pendingLogEntriesCount == 0)
+        if (handler is null)
         {
-            return null;
+            return;
         }
 
-        if (LogBatchReceived is null)
+        if (handler.HasSingleTarget)
         {
-            Array.Clear(_pendingLogEntries, 0, _pendingLogEntriesCount);
-            _pendingLogEntriesCount = 0;
-            return null;
+            try
+            {
+                handler(batch);
+            }
+            catch { }
+            return;
         }
 
-        var batch = _pendingLogEntries[.._pendingLogEntriesCount].ToArray();
-        _pendingLogEntriesCount = 0;
-        return batch;
+        foreach (Delegate subscriber in handler.GetInvocationList())
+        {
+            try
+            {
+                ((LogBatchSpanAction)subscriber).Invoke(batch);
+            }
+            catch { }
+        }
     }
-    
+
     private static int RoundUpToPowerOfTwo(int capacity)
     {
         return 1 << (BitOperations.Log2((uint)(capacity - 1)) + 1);
