@@ -48,7 +48,8 @@ Second
     - Mode B (Snapshot): 初版ではイベント配信は Delta のみとし、全件取得は Pull の `GetSnapshot()` に統合する（Options に配信モード項目は設けない）。
   - **Pull（オンデマンド取得）におけるメモリ方針**:
     - 手軽な取得用: 呼び出し時に新しいスナップショット配列を生成して返却（`LogEntry[] GetSnapshot()`）。
-    - ゼロアロケーション用: 呼び出し側が渡したバッファへ直接書き込み（`int CopyTo(Span<LogEntry> destination)`）。destination が不足する場合は最新側の `destination.Length` 件を時系列順に書き込む。
+    - ゼロアロケーション用: 呼び出し側が渡したバッファへ直接書き込み（`int CopyTo(Span<LogEntry> destination)`）。
+      - destination が不足する場合はErrorとする（開発時点でわかるべき内容）。
     - Pull は書き込みと競合しても途中状態を返さない一貫したスナップショットとする（同期方式は実装時に確定。短い排他区間は許容する）。
 
 ### フィルタリングと開発者体験 (Filtering & DX)
