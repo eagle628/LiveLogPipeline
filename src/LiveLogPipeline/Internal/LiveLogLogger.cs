@@ -8,17 +8,20 @@ internal class LiveLogLogger : ILogger
     private readonly LiveLogRouter _router;
     private readonly LiveLogPipelineOptions _options;
     private readonly LiveLogScopeContext _scopeContext;
+    private readonly TimeProvider _timeProvider;
 
     public LiveLogLogger(
         string categoryName,
         LiveLogRouter router,
         LiveLogPipelineOptions options,
-        LiveLogScopeContext scopeContext)
+        LiveLogScopeContext scopeContext,
+        TimeProvider timeProvider)
     {
         _categoryName = categoryName;
         _router = router;
         _options = options;
         _scopeContext = scopeContext;
+        _timeProvider = timeProvider;
     }
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull
     {
@@ -61,7 +64,7 @@ internal class LiveLogLogger : ILogger
 
         // create the log envelope and push it to the router
         var envelope = new LogEnvelope(
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             logLevel,
             eventId,
             _categoryName,
