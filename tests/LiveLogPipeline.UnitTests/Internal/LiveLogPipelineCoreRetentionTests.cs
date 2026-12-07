@@ -141,34 +141,83 @@ public sealed class LiveLogPipelineCoreRetentionTests
         Assert.Equal([9L, 10L, 11L, 12L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_ReturnsEntriesWithAllFieldsPreserved()
     {
+        using var pipeline = CreatePipeline();
+        var exception = new InvalidOperationException("Test exception");
+        var expected = new LogEntry(
+            42,
+            new DateTimeOffset(2026, 12, 7, 22, 45, 23, TimeSpan.FromHours(9)),
+            Microsoft.Extensions.Logging.LogLevel.Warning,
+            new Microsoft.Extensions.Logging.EventId(7, "Seven"),
+            "Test.Category",
+            "Test message",
+            exception,
+            123);
+
+        pipeline.Push(expected);
+
+        LogEntry actual = Assert.Single(pipeline.GetSnapshot());
+        Assert.Equal(expected, actual);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_ReturnsIndependentArray()
     {
+        using var pipeline = CreatePipeline();
+        pipeline.Push(CreateEntry(1));
+
+        LogEntry[] first = pipeline.GetSnapshot();
+        LogEntry[] second = pipeline.GetSnapshot();
+
+        Assert.NotSame(first, second);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_AfterReturnedSnapshotIsChanged_InternalBufferIsUnchanged()
     {
+        using var pipeline = CreatePipeline();
+        pipeline.Push(CreateEntry(1));
+        LogEntry[] snapshot = pipeline.GetSnapshot();
+
+        snapshot[0] = CreateEntry(99);
+
+        Assert.Equal([CreateEntry(1)], pipeline.GetSnapshot());
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_AfterSubsequentPush_PreviousSnapshotIsUnchanged()
     {
+        using var pipeline = CreatePipeline();
+        pipeline.Push(CreateEntry(1));
+        LogEntry[] snapshot = pipeline.GetSnapshot();
+
+        pipeline.Push(CreateEntry(2));
+
+        Assert.Equal([CreateEntry(1)], snapshot);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_WhenBufferIsFullAndTopIsZero_ReturnsChronologicalOrder()
     {
+        using var pipeline = CreatePipeline(4);
+        PushEntries(pipeline, 0, 4);
+
+        LogEntry[] snapshot = pipeline.GetSnapshot();
+
+        Assert.Equal([0L, 1L, 2L, 3L], GetSequenceIds(snapshot));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_WhenBufferIsFullAndWrapped_ReturnsChronologicalOrder()
     {
+        using var pipeline = CreatePipeline(4);
+        PushEntries(pipeline, 0, 7);
+
+        LogEntry[] snapshot = pipeline.GetSnapshot();
+
+        Assert.Equal([3L, 4L, 5L, 6L], GetSequenceIds(snapshot));
     }
 
     [Fact(Skip = NOT_IMPLEMENTED)]
@@ -266,6 +315,17 @@ public sealed class LiveLogPipelineCoreRetentionTests
                 "TestCategory",
                 $"Message {sequenceId}"));
         }
+    }
+
+    private static LogEntry CreateEntry(long sequenceId)
+    {
+        return new LogEntry(
+            sequenceId,
+            DateTimeOffset.UnixEpoch.AddTicks(sequenceId),
+            Microsoft.Extensions.Logging.LogLevel.Information,
+            new Microsoft.Extensions.Logging.EventId((int)sequenceId),
+            "TestCategory",
+            $"Message {sequenceId}");
     }
 
     private static long[] GetSequenceIds(LogEntry[] entries)
