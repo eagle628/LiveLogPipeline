@@ -220,34 +220,84 @@ public sealed class LiveLogPipelineCoreRetentionTests
         Assert.Equal([3L, 4L, 5L, 6L], GetSequenceIds(snapshot));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenDestinationIsSmallerThanCount_ThrowsArgumentException()
     {
+        using var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 2);
+        LogEntry[] destination = new LogEntry[1];
+
+        ArgumentException exception = Assert.Throws<ArgumentException>(
+            () => pipeline.CopyTo(destination));
+
+        Assert.Equal("destination", exception.ParamName);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenDestinationMatchesCount_CopiesAllEntries()
     {
+        using var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 3);
+        LogEntry[] destination = new LogEntry[3];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(3, copiedCount);
+        Assert.Equal([0L, 1L, 2L], GetSequenceIds(destination));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenDestinationIsLargerThanCount_LeavesUnusedSpaceUnchanged()
     {
+        using var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 2);
+        var sentinel = CreateEntry(99);
+        LogEntry[] destination = [sentinel, sentinel, sentinel, sentinel];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(2, copiedCount);
+        Assert.Equal([0L, 1L], GetSequenceIds(destination[..copiedCount]));
+        Assert.Equal([sentinel, sentinel], destination[copiedCount..]);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenBufferIsFullAndTopIsZero_CopiesChronologicalOrder()
     {
+        using var pipeline = CreatePipeline(4);
+        PushEntries(pipeline, 0, 4);
+        LogEntry[] destination = new LogEntry[4];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(4, copiedCount);
+        Assert.Equal([0L, 1L, 2L, 3L], GetSequenceIds(destination));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenBufferIsFullAndWrapped_CopiesChronologicalOrder()
     {
+        using var pipeline = CreatePipeline(4);
+        PushEntries(pipeline, 0, 7);
+        LogEntry[] destination = new LogEntry[4];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(4, copiedCount);
+        Assert.Equal([3L, 4L, 5L, 6L], GetSequenceIds(destination));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_ReturnsSameEntriesAsSnapshot()
     {
+        using var pipeline = CreatePipeline(4);
+        PushEntries(pipeline, 0, 6);
+        LogEntry[] destination = new LogEntry[pipeline.Count];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(destination.Length, copiedCount);
+        Assert.Equal(pipeline.GetSnapshot(), destination);
     }
 
     [Fact(Skip = NOT_IMPLEMENTED)]
