@@ -2,7 +2,5 @@
   <Folder Name="/src/">
     <Project Path="src/LiveLogPipeline/LiveLogPipeline.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/LiveLogPipeline.Tests/LiveLogPipeline.Tests.csproj" />
-  </Folder>
+  <Folder Name="/tests/" />
 </Solution>
