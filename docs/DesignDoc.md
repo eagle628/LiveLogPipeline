@@ -319,21 +319,96 @@ flowchart TD
 ```
 
 - Note
-  - ScopeIDはPublicAPIとしては公開しないように決めているが、LoggerがSingletonになるようになっているので、どうしてもScope情報が消えてしまう。この情報を受け渡す構造が必要であり、今回は`AsyncLocal<T>`を使う。
+  - ScopeIDはPublicAPIとしては公開しないように決めているが、LoggerがSingletonになるようになっているので、Scope情報の受け渡し方法を設計する必要がある。現段階では `AsyncLocal<T>` を候補とするが、採用方式はWPF / WinFormsの実測後に確定する。
   - ScopePipeline の生成時に `AsyncLocal` へ Set し、Dispose で直前の値（なければ null）に戻す。注意点:
     - `Set` は呼び出し元の同期コンテキストで行う（async メソッド内の `Set` は呼び出し元へ伝わらない）。
     - Dispose 後も、既に値を引き継いだ非同期フローには古い ScopeId が残り得るため、Consumer は Dispose 済み Scoped パイプライン宛てのログを無視する。
+  - AsyncLocalベース案は候補にすぎず、UIイベントの操作元を識別できるとは限らない。同じUIスレッド上の異なるViewではアンビエントな値が混在し得るため、実測で妥当性を確認する。
   - SequenceId は Producer 側の `Interlocked` ではなく、単一 Consumer が dequeue 後に採番する。採番とChannel書き込みが非アトミックなため、Producer 側採番では Channel 内の順序と SequenceId 順が入れ替わり得るのを避けるため。
   - `AsyncLocal<T>`はライブラリ向けのやべえ機能なので[TIPS](note/async-local-tips.md)にメモを入れた
 
 ### 実装時に確定する事項（未決）
 
-- **AsyncLocal の限界**: 同一 UI スレッド上で複数の Window / Tab が並存すると、後から生成したスコープの値が先のスコープのイベントハンドラ由来のログにも適用され、非 LIFO 順の Dispose で復元も崩れる。WPF の複数 Tab での動作を最優先で検証し、不十分なら `BeginScope` ベースまたは明示指定（ファクトリ経由の Logger）へ切り替える。
+- **Scope判定方式**: 同一UIスレッド上で複数Window / Tabが存在すると、後から設定されたアンビエントなScopeIdが別Viewのイベント処理へ付与される可能性があり、非LIFO Disposeでも復元が崩れる可能性が高い。`AsyncLocal<T>` を標準方式として先に固定せず、WPF / WinFormsサンプルで実際の挙動を確認する。並存画面を判別できない場合は、View / ViewModelが所属するRootまたはScoped DIコンテナ、`ILogger<T>`、Pipelineから接続先を取得する方式を優先する。
 - **登録と生成**: `AddLiveLogPipeline` が登録する対象（Provider、Root パイプライン、Worker は `IHostedService`）と Scoped パイプラインの生成手段（DI スコープ / ファクトリ）、Scoped 個別の Options の要否。ホスト起動前のログは Channel に溜める。
 - **Channel**: 初期実装は容量 100・`DropOldest` とする。Consumer が追いつかない場合は未処理の古いログが失われ、継続的な過負荷では欠落が続く。SequenceId は dequeue 後に採番するため、Channel で捨てられた件数は ID の欠番からは分からない。容量の設定項目、`MinimumRetainedEntryCount` との関係、欠落件数カウンタの公開要否は OPT として検討する。アプリ終了時は未処理分を破棄してよい。
 - **設定バインド**: appsettings.json セクションへのバインド方法と、`AddFilter<T>` に使う Provider 型 / エイリアス名。`IncludedEventIds` は `EventId.Id` のみで判定する。
 - **内部型**: Channel 用の内部ラッパー（ScopeId 付き、SequenceId 未採番）。
 - **その他**: `ILiveLogPipeline.Dispose` を Root に公開してよいか（Scoped のみに持たせる案あり）、`ManagedThreadId` は Producer スレッドで取得する、Safe パスの配列は購読者がいない場合は生成しない。
+
+### WPF / WinForms における ExecutionContext 挙動の検証サンプル
+
+`AsyncLocal<T>` による ScopeId の伝播は、通常の単体テストでは再現しにくいUIフレームワーク固有の ExecutionContext と SynchronizationContext の相互作用を受ける。特に「同じUIスレッド上に複数画面がある」「イベントハンドラから非同期処理を開始する」「Dispatcher / Control.Invoke 経由で別の実行コンテキストへ戻る」といった場面では、アンビエントな ScopeId が操作元Viewと一致しない可能性が高い。
+
+`ExecutionContext` の一般的な伝播だけを確認しても、「現在どのViewの操作か」は判定できない。したがって、自動テストとは別に、WPFとWindows Formsそれぞれで実際のUIメッセージループを使い、ExecutionContextの伝播が要件を満たすかを確認すると同時に、Root / Scoped ViewModelから判定する方式を比較する最小サンプルを用意する。実測前に `AsyncLocal<T>` を仕様として確定しない。
+
+#### サンプル構成
+
+```text
+samples/
+  LiveLogPipeline.ExecutionContext.Wpf/
+  LiveLogPipeline.ExecutionContext.WinForms/
+```
+
+サンプルは本番向けUI機能ではなく、Scoped Pipeline の実装方式を確定するための調査用アプリケーションとする。両サンプルでは次の情報を同じ形式で画面またはログへ表示する。
+
+- 操作元の画面 / Scope 名
+- 現在認識している ScopeId（Public API ではなく診断用の内部値）
+- 呼び出し元の ManagedThreadId
+- 実行前後の `SynchronizationContext` の型
+- UIスレッドへの復帰前後で ScopeId が維持されたか
+- Scope Dispose 前後の ScopeId
+- Root と各 Scoped Pipeline に実際に到達したログ
+- ログ発行時に使用した Logger / ViewModel の生成元DI Scope
+- ViewModelに注入したPipelineと、実際にログが到達したPipelineの一致
+
+#### 必須確認シナリオ
+
+| シナリオ | 確認内容 |
+|---|---|
+| UIスレッド上の同期ログ | 現在の画面の ScopeId と一致すること。複数画面操作でUIスレッド共有時の値を確認すること |
+| `await`後のログ | UI SynchronizationContext 復帰後も ScopeId が維持されること |
+| `ConfigureAwait(false)` | 続行スレッド変更後も ScopeId が維持され、UI表示処理とは独立していること |
+| `Task.Run` / ThreadPool | 子実行フローへ ExecutionContext が流れ、呼び出し元の ScopeId が伝播すること |
+| `Dispatcher.InvokeAsync` / `Control.Invoke` | UIスレッドへの再入場時に渡される ExecutionContext と ScopeId を確認すること |
+| 複数Window / Tab / Form | 最後に生成したScopeの値が、他画面のイベント処理へ誤って付与されないこと |
+| ネストしたScope | 内側Dispose時に親Scopeへ復元され、最後のDisposeでnullへ戻ること |
+| 非LIFO順Dispose | 後に生成したScopeを残したまま親Scopeを破棄した場合の挙動を確認すること |
+| Scope破棄後の非同期継続 | 古い ScopeId を継承した処理が、破棄済みScoped Pipelineへ配送されないこと |
+| UIの閉鎖とHost終了 | Window / FormのDispose、Scoped Pipeline、DI Scope、Hostの終了順で例外や配送漏れがないこと |
+
+複数の画面またはタブを同一UIスレッド上で操作できる構成を必須とし、各操作ボタンからログを発行する。結果を目視だけに頼らず、Scope名、期待Scope、実際のScope、ThreadIdを含む診断一覧を画面へ残す。
+
+同じ操作を次の2方式で実行し、結果を比較できるようにする。
+
+1. アンビエント方式: Singleton Loggerから現在の `AsyncLocal<T>` 値を参照してScopeを判定する。
+2. 所有関係方式: 各ViewModelを生成したDI Scopeから `IScopedLiveLogPipeline` および必要な `ILogger` を取得し、そのViewModel固有の出力先またはScope識別子を使用する。
+
+通常、最上位のViewModel / アプリケーションサービスはRootに、Window / Tab / Documentに対応するViewModelは個別のDI Scopeに所属させる。Singleton LoggerだけからScopeを推測するのではなく、ViewModelの生成元DI Scopeをログ発行時にも参照できるかを調査する。ViewModelが破棄されるまでの期間に、保持するLogger / PipelineとDI Scopeの寿命を一致させる必要がある。
+
+#### 判断基準
+
+AsyncLocalベースの方式を採用するには、少なくとも次の条件を満たす必要がある。
+
+1. 非同期処理とThreadPoolへの遷移で、開始元Scopeが意図通り維持される。
+2. 同じUIスレッド上で操作しても、UI画面のイベント処理が他画面の ScopeId を誤って参照しない。
+3. 非LIFOなDisposeを含め、Scopeの生存期間と付与先が利用者から予測可能である。
+4. ViewModel単位のScopeと、Root / Scoped Pipelineへの実際の配送先が一致する。
+5. Dispose済みScopeから継承した実行フローのログが、Rootへは到達しても破棄済みScoped Pipelineへは配送されない。
+
+アンビエント方式が複数Window / Tab / Formで条件1〜4を満たせない場合は採用しない。その場合はViewModelが所属するDI Scopeまたは明示的なScopeオブジェクトを情報源として、次の方式を検討する。
+
+- `ILogger.BeginScope` を各操作単位で設定する。
+- Window / Tabごとの明示的な Logger をファクトリから生成する。
+- ViewModel生成時に `IScopedLiveLogPipeline` またはScope識別子を注入し、ログ送信経路とScopeの所有関係を同一にする。
+- UI操作へ ScopeId を明示的に渡す。
+- UIフレームワーク固有のDispatcher / `SynchronizationContext` とScopeを対応付ける。
+
+このサンプルは、ExecutionContextの言語仕様を確認するだけでなく、UIスレッドからのログが正しいRoot / Scoped Pipelineへ届くかを実地検証する調査物である。通常のCI自動テストの代替とはしないが、Scope判定方式を確定するための設計ゲートとする。各シナリオの実測結果、採用した方式、採用しなかった理由、および代表的なViewModel / Windowの利用例をリポジトリへ残す。
+
+## 自動テスト方針
+
+自動テストのレベル分類、プロジェクト構成、各コンポーネントのテスト対象、および初回実装の優先順は [TestingStrategy.md](TestingStrategy.md) に定義する。
 
 ## 設計判断：Event Dispatch & Concurrency Design (Safe / Fast Paths)
 
