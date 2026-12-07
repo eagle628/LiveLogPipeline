@@ -76,34 +76,69 @@ public sealed class LiveLogPipelineCoreRetentionTests
         Assert.Equal(expectedCapacity, capacity);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_WhenBufferHasRoom_RetainsAllEntriesInOrder()
     {
+        using var pipeline = CreatePipeline(4);
+
+        PushEntries(pipeline, 0, 3);
+
+        Assert.Equal(3, pipeline.Count);
+        Assert.Equal([0L, 1L, 2L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_WhenBufferReachesCapacity_RetainsAllEntriesInOrder()
     {
+        using var pipeline = CreatePipeline(4);
+
+        PushEntries(pipeline, 0, 4);
+
+        Assert.Equal(4, pipeline.Count);
+        Assert.Equal([0L, 1L, 2L, 3L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_WhenBufferExceedsCapacity_DropsOldestEntry()
     {
+        using var pipeline = CreatePipeline(4);
+
+        PushEntries(pipeline, 0, 5);
+
+        Assert.Equal(4, pipeline.Count);
+        Assert.Equal([1L, 2L, 3L, 4L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_WhenBufferExceedsCapacityByMultipleEntries_KeepsNewestEntries()
     {
+        using var pipeline = CreatePipeline(4);
+
+        PushEntries(pipeline, 0, 7);
+
+        Assert.Equal(4, pipeline.Count);
+        Assert.Equal([3L, 4L, 5L, 6L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_WhenBufferWrapsOnce_ReturnsEntriesInChronologicalOrder()
     {
+        using var pipeline = CreatePipeline(4);
+
+        PushEntries(pipeline, 0, 6);
+
+        Assert.Equal([2L, 3L, 4L, 5L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_WhenBufferWrapsMultipleTimes_KeepsNewestCapacityEntries()
     {
+        using var pipeline = CreatePipeline(4);
+
+        PushEntries(pipeline, 0, 13);
+
+        Assert.Equal(4, pipeline.Count);
+        Assert.Equal([9L, 10L, 11L, 12L], GetSequenceIds(pipeline.GetSnapshot()));
     }
 
     [Fact(Skip = NOT_IMPLEMENTED)]
@@ -212,5 +247,29 @@ public sealed class LiveLogPipelineCoreRetentionTests
         });
 
         return new LiveLogPipelineCore(options, TimeProvider.System);
+    }
+
+    private static void PushEntries(
+        LiveLogPipelineCore pipeline,
+        long firstSequenceId,
+        int count)
+    {
+        for (long sequenceId = firstSequenceId;
+            sequenceId < firstSequenceId + count;
+            sequenceId++)
+        {
+            pipeline.Push(new LogEntry(
+                sequenceId,
+                DateTimeOffset.UnixEpoch.AddTicks(sequenceId),
+                Microsoft.Extensions.Logging.LogLevel.Information,
+                new Microsoft.Extensions.Logging.EventId((int)sequenceId),
+                "TestCategory",
+                $"Message {sequenceId}"));
+        }
+    }
+
+    private static long[] GetSequenceIds(LogEntry[] entries)
+    {
+        return entries.Select(entry => entry.SequenceId).ToArray();
     }
 }
