@@ -300,24 +300,58 @@ public sealed class LiveLogPipelineCoreRetentionTests
         Assert.Equal(pipeline.GetSnapshot(), destination);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Dispose_ClearsRetainedEntries()
     {
+        var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 3);
+
+        pipeline.Dispose();
+
+        Assert.Equal(0, pipeline.Count);
+        Assert.Empty(pipeline.GetSnapshot());
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Dispose_WhenCalledMultipleTimes_DoesNotThrow()
     {
+        var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 3);
+
+        Exception? exception = Record.Exception(() =>
+        {
+            pipeline.Dispose();
+            pipeline.Dispose();
+        });
+
+        Assert.Null(exception);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Push_AfterDispose_DoesNotRetainEntry()
     {
+        var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 2);
+        pipeline.Dispose();
+
+        pipeline.Push(CreateEntry(2));
+
+        Assert.Equal(0, pipeline.Count);
+        Assert.Empty(pipeline.GetSnapshot());
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_AfterDispose_ReturnsZero()
     {
+        var pipeline = CreatePipeline();
+        PushEntries(pipeline, 0, 2);
+        pipeline.Dispose();
+        LogEntry[] destination = [CreateEntry(99), CreateEntry(99)];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(0, copiedCount);
+        Assert.All(destination, entry => Assert.Equal(CreateEntry(99), entry));
     }
 
     [Fact(Skip = NOT_IMPLEMENTED)]
