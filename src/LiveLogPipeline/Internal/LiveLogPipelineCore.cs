@@ -289,8 +289,13 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IDisposable
         }
     }
 
-    private static int RoundUpToPowerOfTwo(int capacity)
+    internal static int RoundUpToPowerOfTwo(int capacity)
     {
+        if (capacity == 1)
+        {
+            return 1;
+        }
+
         return 1 << (BitOperations.Log2((uint)(capacity - 1)) + 1);
     }
 }

@@ -1,4 +1,5 @@
 using LiveLogPipeline.Internal;
+using Microsoft.Extensions.Options;
 
 namespace LiveLogPipeline.UnitTests.Internal;
 
@@ -6,27 +7,54 @@ public sealed class LiveLogPipelineCoreRetentionTests
 {
     private const string NOT_IMPLEMENTED = "Test implementation is pending.";
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void Constructor_WhenCreated_CountIsZero()
     {
+        using var pipeline = CreatePipeline();
+
+        Assert.Equal(0, pipeline.Count);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void GetSnapshot_WhenEmpty_ReturnsEmptyArray()
     {
+        using var pipeline = CreatePipeline();
+
+        LogEntry[] snapshot = pipeline.GetSnapshot();
+
+        Assert.Empty(snapshot);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenEmpty_ReturnsZero()
     {
+        using var pipeline = CreatePipeline();
+        LogEntry[] destination = new LogEntry[1];
+
+        int copiedCount = pipeline.CopyTo(destination);
+
+        Assert.Equal(0, copiedCount);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
+    [Fact]
     public void CopyTo_WhenEmptyAndDestinationIsEmpty_ReturnsZero()
     {
+        using var pipeline = CreatePipeline();
+
+        int copiedCount = pipeline.CopyTo([]);
+
+        Assert.Equal(0, copiedCount);
     }
 
-    [Theory(Skip = NOT_IMPLEMENTED)]
+    [Fact]
+    public void Constructor_UsesRoundedCapacity()
+    {
+        using var pipeline = CreatePipeline(3);
+
+        Assert.Equal(4, pipeline.Capacity);
+    }
+
+    [Theory]
     [InlineData(1, 1)]
     [InlineData(2, 2)]
     [InlineData(3, 4)]
@@ -35,12 +63,17 @@ public sealed class LiveLogPipelineCoreRetentionTests
     [InlineData(1000, 1024)]
     [InlineData(1024, 1024)]
     [InlineData(1025, 2048)]
-    public void Constructor_RoundsCapacityUpToPowerOfTwo(
+    [InlineData(536870912, 536870912)]
+    [InlineData(536870913, 1073741824)]
+    [InlineData(1073741824, 1073741824)]
+    public void RoundUpToPowerOfTwo_ReturnsExpectedCapacity(
         int minimumRetainedEntryCount,
         int expectedCapacity)
     {
-        _ = minimumRetainedEntryCount;
-        _ = expectedCapacity;
+        int capacity = LiveLogPipelineCore.RoundUpToPowerOfTwo(
+            minimumRetainedEntryCount);
+
+        Assert.Equal(expectedCapacity, capacity);
     }
 
     [Fact(Skip = NOT_IMPLEMENTED)]
@@ -166,5 +199,18 @@ public sealed class LiveLogPipelineCoreRetentionTests
     [Fact(Skip = NOT_IMPLEMENTED)]
     public void CopyTo_DuringConcurrentPush_ReturnsConsistentSnapshot()
     {
+    }
+
+    private static LiveLogPipelineCore CreatePipeline(
+        int minimumRetainedEntryCount = 4)
+    {
+        var options = Options.Create(new LiveLogPipelineOptions
+        {
+            MinimumRetainedEntryCount = minimumRetainedEntryCount,
+            MaxBatchSize = 100,
+            FlushInterval = Timeout.InfiniteTimeSpan,
+        });
+
+        return new LiveLogPipelineCore(options, TimeProvider.System);
     }
 }
