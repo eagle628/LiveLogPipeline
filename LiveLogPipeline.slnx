@@ -3,6 +3,7 @@
     <Project Path="src/LiveLogPipeline/LiveLogPipeline.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/LiveLogPipeline.IntegrationTests/LiveLogPipeline.IntegrationTests.csproj" />
     <Project Path="tests/LiveLogPipeline.UnitTests/LiveLogPipeline.UnitTests.csproj" />
   </Folder>
 </Solution>
