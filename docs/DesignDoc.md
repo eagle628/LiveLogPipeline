@@ -365,7 +365,7 @@ samples/
 #### 必須確認シナリオ
 
 | シナリオ | 確認内容 |
-|---|---|
+| ---- | ---- |
 | UIスレッド上の同期ログ | 現在の画面の ScopeId と一致すること。複数画面操作でUIスレッド共有時の値を確認すること |
 | `await`後のログ | UI SynchronizationContext 復帰後も ScopeId が維持されること |
 | `ConfigureAwait(false)` | 続行スレッド変更後も ScopeId が維持され、UI表示処理とは独立していること |
