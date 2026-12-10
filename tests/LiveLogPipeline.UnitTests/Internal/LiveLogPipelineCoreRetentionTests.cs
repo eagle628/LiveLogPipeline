@@ -3,9 +3,17 @@ using Microsoft.Extensions.Options;
 
 namespace LiveLogPipeline.UnitTests.Internal;
 
+[CollectionDefinition("Retention tests", DisableParallelization = true)]
+public sealed class LiveLogPipelineCoreRetentionTestCollection
+{
+}
+
+[Collection("Retention tests")]
 public sealed class LiveLogPipelineCoreRetentionTests
 {
-    private const string NOT_IMPLEMENTED = "Test implementation is pending.";
+    private const int CONCURRENT_WRITER_COUNT = 4;
+    private const int CONCURRENT_PUSH_COUNT = 1000;
+    private const int CONCURRENT_TEST_TIMEOUT_MS = 60_000;
 
     [Fact]
     public void Constructor_WhenCreated_CountIsZero()
@@ -354,19 +362,91 @@ public sealed class LiveLogPipelineCoreRetentionTests
         Assert.All(destination, entry => Assert.Equal(CreateEntry(99), entry));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
-    public void ConcurrentPush_AlwaysKeepsCountWithinCapacity()
+    [Fact(Timeout = CONCURRENT_TEST_TIMEOUT_MS)]
+    public async Task ConcurrentPush_AlwaysKeepsCountWithinCapacity()
     {
+        using var pipeline = CreatePipeline(4);
+
+        await RunConcurrentPushes(
+            pipeline,
+            () => Assert.InRange(pipeline.Count, 0, pipeline.Capacity));
+
+        Assert.Equal(pipeline.Capacity, pipeline.Count);
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
-    public void GetSnapshot_DuringConcurrentPush_ReturnsConsistentSnapshot()
+    [Fact(Timeout = CONCURRENT_TEST_TIMEOUT_MS)]
+    public async Task GetSnapshot_DuringConcurrentPush_ReturnsConsistentSnapshot()
     {
+        using var pipeline = CreatePipeline(4);
+
+        await RunConcurrentPushes(
+            pipeline,
+            () => AssertSnapshotIsConsistent(pipeline.GetSnapshot(), pipeline.Capacity));
     }
 
-    [Fact(Skip = NOT_IMPLEMENTED)]
-    public void CopyTo_DuringConcurrentPush_ReturnsConsistentSnapshot()
+    [Fact(Timeout = CONCURRENT_TEST_TIMEOUT_MS)]
+    public async Task CopyTo_DuringConcurrentPush_ReturnsConsistentSnapshot()
     {
+        using var pipeline = CreatePipeline(4);
+
+        await RunConcurrentPushes(pipeline, () =>
+        {
+            LogEntry[] destination = new LogEntry[pipeline.Capacity];
+
+            int copiedCount = pipeline.CopyTo(destination);
+
+            Assert.InRange(copiedCount, 0, pipeline.Capacity);
+            AssertSnapshotIsConsistent(destination[..copiedCount], pipeline.Capacity);
+        });
+    }
+
+    private static async Task RunConcurrentPushes(
+        LiveLogPipelineCore pipeline,
+        Action assertAfterPush)
+    {
+        using var barrier = new Barrier(CONCURRENT_WRITER_COUNT);
+        using var cancellation = new CancellationTokenSource();
+
+        Task[] writers = Enumerable.Range(0, CONCURRENT_WRITER_COUNT)
+            .Select(worker => Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    long firstSequenceId = (long)worker * CONCURRENT_PUSH_COUNT;
+                    for (int i = 0; i < CONCURRENT_PUSH_COUNT; i++)
+                    {
+                        LogEntry entry = CreateEntry(firstSequenceId + i);
+                        if (!barrier.SignalAndWait(TimeSpan.FromSeconds(30), cancellation.Token))
+                        {
+                            throw new TimeoutException("Timed out waiting for concurrent writers.");
+                        }
+
+                        pipeline.Push(entry);
+                        assertAfterPush();
+                    }
+                }
+                catch
+                {
+                    cancellation.Cancel();
+                    throw;
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
+            .ToArray();
+
+        await Task.WhenAll(writers);
+    }
+
+    private static void AssertSnapshotIsConsistent(
+        LogEntry[] snapshot,
+        int capacity)
+    {
+        Assert.InRange(snapshot.Length, 0, capacity);
+        Assert.Equal(
+            snapshot.Length,
+            snapshot.Select(entry => entry.SequenceId).Distinct().Count());
+        Assert.All(
+            snapshot,
+            entry => Assert.Equal(CreateEntry(entry.SequenceId), entry));
     }
 
     private static LiveLogPipelineCore CreatePipeline(
