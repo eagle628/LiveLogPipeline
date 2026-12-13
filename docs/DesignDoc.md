@@ -68,12 +68,10 @@ Second
   - タイマー制御は決定論的かつ高速な単体テストを実現するため、すべて `TimeProvider`（.NET 8+）経由で実行する。
   - **Fast パス**: コールバック引数に `ReadOnlySpan<LogEntry>` を使用して非同期持ち出しを言語仕様で遮断し、`ArrayPool<LogEntry>` から借りたバッファを通知完了直後に自動返却する。これはCallbackがThrowした場合も同様である。ref structを利用するため、Delegateによる実装となる。
     - バッファ所有権に基づく batch delivery は追加配列割り当てなしにすること。
-  - **Safe パス（Async / Dispatcher 互換）**: UI スレッド（`Dispatcher.InvokeAsync`）や非同期タスクへ安全に渡せるよう、バッチごとの独立配列（`ReadOnlyMemory<LogEntry>`）を生成して通知する。専用のEvent引数`LogBatchEventArgs`を持つものとする。
+  - **Safe パス（Async / Dispatcher 互換）**: UI スレッド（`Dispatcher.InvokeAsync`）や非同期タスクへ安全に渡せるよう、バッチごとの独立配列（`ReadOnlyMemory<LogEntry>`）を生成して通知する。専用のcallback引数`LogBatchEventArgs`を持つものとする。
     - Safe はデータのライフサイクルが安全であり、callback 実行自体は同期・短時間完了を前提とする。これを守るため独立配列はライブラリ側では再利用されない。
   - Event購読についてはユーザ側で十分に高速に実装されると想定する。
-  - Event購読処理時には、エラーが発生した場合でも後続の購読者の処理は実行される。
-  - SafeパスではTry-Catch構文によってエラー発生しても無視する。
-  - FastパスではTry構文にはせず、開発時にエラーを解消させるようにユーザに促す。
+  - Safe パスでは購読者の同期例外を隔離し、他の購読者も実行する。Fast パスでは購読者の例外を伝播し、後続購読者は保証しない。これは開発時にエラーを解消させるようにユーザに促す。いずれも購読者が起動した非同期処理は管理対象外とする。
   - SafeパスとFastパスはSafeパスを先に実行すること
 - **Pull 型（オンデマンド全件取得）**:
   - 途中状態の読み取りは不可とする。
@@ -145,3 +143,56 @@ flowchart TD
     Ring --> SafePush
     Ring -. "オンデマンド" .-> Pull
 ```
+
+## Public API
+
+```csharp
+public class LiveLogPipelineOptions
+{
+    public int MaxCapacity { get; set; } = 200;
+    public TimeSpan FlushInterval { get; set; } = TimeSpan.FromMilliseconds(100);
+    public int MaxBatchSize { get; set; } = 100;
+    public BatchMode Mode { get; set; } = BatchMode.Periodic;
+    public LogLevel MinLogLevel { get; set; } = LogLevel.Information;
+    public HashSet<int>? IncludedEventIds { get; set; }
+}
+
+public enum BatchMode
+{
+    Periodic,
+    Debounce
+}
+
+public readonly record struct LogEntry(
+    long SequenceId,
+    DateTimeOffset Timestamp,
+    LogLevel LogLevel,
+    EventId EventId,
+    string Category,
+    string Message,
+    Exception? Exception = null,
+    int ManagedThreadId = 0);
+
+public interface ILiveLogPipeline
+{
+    public int Count { get; }
+    public int Capacity { get; }
+    public event Action<LogBatchEventArgs>? LogBatchReceived;
+    public event LogBatchSpanAction? LogBatchReceivedFast;
+    public LogEntry[] GetSnapshot();
+    public int CopyTo(Span<LogEntry> destination);
+}
+public delegate void LogBatchSpanAction(ReadOnlySpan<LogEntry> entries);
+public readonly record struct LogBatchEventArgs(
+    ReadOnlyMemory<LogEntry> Entries
+);
+
+public static class LiveLogPipelineBuilderExtensions
+{
+    public static ILoggingBuilder AddLiveLogPipeline(this ILoggingBuilder builder);
+    public static ILoggingBuilder AddLiveLogPipeline(this ILoggingBuilder builder, Action<LiveLogPipelineOptions> configure);
+}
+```
+
+- `ILiveLogPipeline`については、`IDisposable`を公開しない。GenericHostを前提にライブラリを実装するとし、手動生成は関知しない方針とする。
+- `AddLiveLogPipeline` は `LiveLogLoggerProvider` と `ILiveLogPipeline` を同じ `LiveLogPipelineCore` を共有する Singleton として登録する。
