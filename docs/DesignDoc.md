@@ -194,5 +194,5 @@ public static class LiveLogPipelineBuilderExtensions
 }
 ```
 
-- `ILiveLogPipeline`については、`IDisposable`を公開しない。GenericHostを前提にライブラリを実装するとし、手動生成は関知しない方針とする。
+- `ILiveLogPipeline`については、`IAsyncDisposable`を公開しない。GenericHostを前提にライブラリを実装するとし、手動生成は関知しない方針とする。
 - `AddLiveLogPipeline` は `LiveLogLoggerProvider` と `ILiveLogPipeline` を同じ `LiveLogPipelineCore` を共有する Singleton として登録する。
