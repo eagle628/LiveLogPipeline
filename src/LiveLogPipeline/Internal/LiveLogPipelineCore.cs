@@ -81,10 +81,43 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
             }
         }
     }
+    public LogEntry[] GetSnapshot()
+    {
+        lock (_ringBufferLock)
+        {
+            var snapshot = new LogEntry[_count];
+            _ = CopyToCore(snapshot);
+            return snapshot;
+        }
+    }
+    public int CopyTo(Span<LogEntry> destination)
+    {
+        lock (_ringBufferLock)
+        {
+            if (destination.Length < _count)
+            {
+                throw new ArgumentException("Destination span is too small.", nameof(destination));
+            }
+            return CopyToCore(destination);
+        }
+    }
+    private int CopyToCore(Span<LogEntry> destination)
+    {
+        if (_count == 0)
+        {
+            return 0;
+        }
+        if (_count < Capacity)
+        {
+            _logRingBuffer.AsSpan(0, _count).CopyTo(destination);
+            return _count;
+        }
+        _logRingBuffer.AsSpan(_ringBufferTopIndex).CopyTo(destination);
+        _logRingBuffer.AsSpan(0, _ringBufferTopIndex).CopyTo(destination[(Capacity - _ringBufferTopIndex)..]);
+        return _count;
+    }
     public event Action<LogBatchEventArgs>? LogBatchReceived;
     public event LogBatchSpanAction? LogBatchReceivedFast;
-    public LogEntry[] GetSnapshot() => throw new NotImplementedException();
-    public int CopyTo(Span<LogEntry> destination) => throw new NotImplementedException();
     public async ValueTask DisposeAsync()
 {
     // not considering concurrent call, because this class is managed by genric host

@@ -104,7 +104,8 @@ Second
     5. Consumer task にキャンセルを通知し、完了待ちをせずに `Dispose` を終了する。
 - `Dispose` と並行する `ILogger.Log` は、Dispose開始前に状態確認へ成功したものを含め、Ringへの格納やPush配信が行われない場合がある。ロギング呼び出し元を停止処理でブロックしない。
 - Dispose後の `ILogger.Log` / `IsEnabled` は例外を送出せず、`IsEnabled` は `false` を返し、ログは無視する。Host終了中の遅延ログを障害にしないためである。
-- Dispose後の `GetSnapshot` / `CopyTo` は `ObjectDisposedException` を送出する。
+- ~~Dispose後の `GetSnapshot` / `CopyTo` は `ObjectDisposedException` を送出する~~。
+  - GenericHostで管理される前提であれば、Diposeが呼ばれたらインスタンスも消えるはず。ObjectDispoedExceptionが発生したところでそれを使う先がない。
 - 開始済みコールバックは同期的に中断できないため、そのユーザーコードが完了するまで保持されてもよい。ライブラリはコールバック完了を待たず、`Dispose` を返す。
   - 既に呼ばれている Safe callback から起動された非同期処理も管理対象外とし、追跡・待機しない。
   - Fast callback が借用バッファを参照している場合、バッファの `ArrayPool` への返却はコールバック復帰後に行う。
