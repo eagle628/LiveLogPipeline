@@ -1,6 +1,7 @@
 using LiveLogPipeline;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Buffers;
 using System.Threading.Channels;
 
 namespace LiveLogPipeline.Internal;
@@ -17,8 +18,17 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
     private int _ringBufferTopIndex;
     private int _count;
 
+    private readonly TimeSpan _flushInterval;
+    private readonly int _maxBatchSize;
+    private readonly BatchMode _batchMode;
+
+    private readonly LogEntry[] _pendingLogEntries;
+    private int _pendingLogEntriesCount;
+    private bool _isTimerRunning;
+    private readonly ITimer _flushTimer;
+
     private bool _disposed;
-    public LiveLogPipelineCore(ILogger<LiveLogPipelineCore> logger, IOptions<LiveLogPipelineOptions> options)
+    public LiveLogPipelineCore(ILogger<LiveLogPipelineCore> logger, IOptions<LiveLogPipelineOptions> options, TimeProvider timeProvider)
     {
         _logger = logger;
         var opts = options.Value;
@@ -26,6 +36,17 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
         //TODO: validate options when DI registers
         int capacity = opts.MaxCapacity < 1 ? 200 : opts.MaxCapacity;
         Capacity = capacity;
+
+        //TODO: validate flush interval when DI registers
+        _flushInterval = opts.FlushInterval < TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : opts.FlushInterval;
+        //TODO: validate max batch size when DI registers
+        _maxBatchSize = opts.MaxBatchSize < 1 ? 50 : opts.MaxBatchSize;
+        _batchMode = opts.Mode;
+
+        _pendingLogEntries = new LogEntry[_maxBatchSize];
+        _pendingLogEntriesCount = 0;
+        _isTimerRunning = false;
+        _flushTimer = timeProvider.CreateTimer(FlushCallback, this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         // Prepare channel
         //TODO: check overflow
@@ -59,6 +80,18 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
                 _logRingBuffer[_ringBufferTopIndex] = stampedLogEntry;
                 _ringBufferTopIndex = (_ringBufferTopIndex + 1) % Capacity;
                 _count = Math.Min(_count + 1, Capacity);
+                // event impl
+                if (!_isTimerRunning || _batchMode == BatchMode.Debounce)
+                {
+                    _ = _flushTimer.Change(_flushInterval, Timeout.InfiniteTimeSpan);
+                    _isTimerRunning = true;
+                }
+                _pendingLogEntries[_pendingLogEntriesCount] = stampedLogEntry;
+                _pendingLogEntriesCount++;
+                if (_pendingLogEntriesCount == _maxBatchSize)
+                {
+                    FlushLocked();
+                }
             }
             sequenceId++;
         }
@@ -118,34 +151,146 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
     }
     public event Action<LogBatchEventArgs>? LogBatchReceived;
     public event LogBatchSpanAction? LogBatchReceivedFast;
+
+    private void FlushCallback(object? state)
+    {
+        lock (_ringBufferLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            FlushLocked();
+        }
+    }
+    private void FlushLocked()
+    {
+        if (_isTimerRunning)
+        {
+            _ = _flushTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _isTimerRunning = false;
+        }
+
+        int batchCount = _pendingLogEntriesCount;
+        if (batchCount == 0)
+        {
+            return;
+        }
+
+        Action<LogBatchEventArgs>? safeHandler = LogBatchReceived;
+        LogBatchSpanAction? fastHandler = LogBatchReceivedFast;
+
+        LogEntry[]? safeBatch = safeHandler is null
+            ? null
+            : _pendingLogEntries.AsSpan(0, batchCount).ToArray();
+        LogEntry[]? fastBatch = null;
+
+        if (fastHandler is not null)
+        {
+            fastBatch = ArrayPool<LogEntry>.Shared.Rent(batchCount);
+            _pendingLogEntries.AsSpan(0, batchCount).CopyTo(fastBatch);
+        }
+
+        Array.Clear(_pendingLogEntries, 0, batchCount);
+        _pendingLogEntriesCount = 0;
+
+        if (safeBatch is not null)
+        {
+            InvokeSafeHandlers(safeHandler!, safeBatch);
+        }
+        if (fastBatch is not null)
+        {
+            try
+            {
+                InvokeFastHandlers(fastHandler, fastBatch.AsSpan(0, batchCount));
+            }
+            finally
+            {
+                ArrayPool<LogEntry>.Shared.Return(fastBatch, clearArray: true);
+            }
+        }
+    }
+    private void InvokeSafeHandlers(Action<LogBatchEventArgs> handler, LogEntry[] batch)
+    {
+        var args = new LogBatchEventArgs(batch);
+
+        if (handler is null)
+        {
+            return;
+        }
+
+        // .NET 9++ optimization
+        if (handler.HasSingleTarget)
+        {
+            try
+            {
+                handler(args);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "An error occurred while invoking the single target of LogBatchReceived.");
+            }
+            return;
+        }
+
+        foreach (Delegate subscriber in handler.GetInvocationList())
+        {
+            try
+            {
+                ((Action<LogBatchEventArgs>)subscriber).Invoke(args);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "An error occurred while invoking a subscriber of LogBatchReceived.");
+            }
+        }
+    }
+    private void InvokeFastHandlers(LogBatchSpanAction? handler, ReadOnlySpan<LogEntry> batch)
+    {
+        if (handler is null)
+        {
+            return;
+        }
+
+        handler(batch);
+    }
     public async ValueTask DisposeAsync()
-{
-    // not considering concurrent call, because this class is managed by genric host
-    if (_disposed)
     {
-        return;
-    }
-    _disposed = true;
+        // not considering concurrent call, because this class is managed by genric host
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
 
-    _ = _logQueue.Writer.TryComplete();
-    //TODO: consider handling exceptions from CancelAsync()
-    await _cts.CancelAsync().ConfigureAwait(false);
+        _ = _logQueue.Writer.TryComplete();
+        //TODO: consider handling exceptions from CancelAsync()
+        await _cts.CancelAsync().ConfigureAwait(false);
 
-    try
-    {
-        await _processingTask.ConfigureAwait(false);
+        try
+        {
+            await _processingTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+            // ignore cancel operation
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "While stopping the log processing task, an error occurred.");
+        }
+        finally
+        {
+            _cts.Dispose();
+        }
+        if (_isTimerRunning)
+        {
+            _ = _flushTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _isTimerRunning = false;
+        }
+        await _flushTimer.DisposeAsync();
+        Array.Clear(_pendingLogEntries);
+        LogBatchReceived = null;
+        LogBatchReceivedFast = null;
     }
-    catch (OperationCanceledException) when (_cts.IsCancellationRequested)
-    {
-        // ignore cancel operation
-    }
-    catch (Exception ex)
-    {
-        _logger.LogError(ex, "While stopping the log processing task, an error occurred.");
-    }
-    finally
-    {
-        _cts.Dispose();
-    }
-}
 }
