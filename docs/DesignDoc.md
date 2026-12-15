@@ -83,6 +83,7 @@ Second
 - 事前フィルタ（`MinLogLevel`、`IncludedEventIds`）をメッセージの文字列フォーマット前に評価し、対象外ログのアロケーションをゼロにする。
   - `IncludedEventIds`が空またはNullの場合は全通過とする。ユーザがオプション設定しない場合からもしくはNullになる可能性が高いため
 - `appsettings.json`（Options パターン）からの設定に対応する。動的読み込みはサポートしない。
+  - Sectionは`Logging.LiveLogPipeline`とすること。
 - `Microsoft.Extensions.Logging` の標準プロバイダモデルに従い、併用する他ロガー（Console / File / Serilog 等）の設定や動作と相互に干渉しないこと。
 - BeginScopeについてはNoopでよい
 
