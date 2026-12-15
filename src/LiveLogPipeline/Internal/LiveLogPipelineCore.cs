@@ -274,8 +274,21 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
         _disposed = true;
 
         _ = _logQueue.Writer.TryComplete();
-        //TODO: consider handling exceptions from CancelAsync()
-        await _cts.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await _cts.CancelAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                Logger.LogError(ex, "While stopping the log processing task, an error occurred.");
+            }
+            catch
+            {
+                // ignore any exceptions thrown while disposing the log processing task
+            }
+        }
 
         try
         {
