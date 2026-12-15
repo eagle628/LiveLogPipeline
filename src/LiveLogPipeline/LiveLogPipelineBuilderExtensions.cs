@@ -25,7 +25,9 @@ public static class LiveLogPipelineBuilderExtensions
         LoggerProviderOptions.RegisterProviderOptions<LiveLogPipelineOptions, LiveLogPipelineLoggerProvider>(builder.Services);
 
         // configuration for LiveLogPipelineOptions
-        _ = builder.Services.AddOptions<LiveLogPipelineOptions>();
+        _ = builder.Services
+            .AddOptions<LiveLogPipelineOptions>()
+            .ValidateDataAnnotations();
 
         return builder;
     }

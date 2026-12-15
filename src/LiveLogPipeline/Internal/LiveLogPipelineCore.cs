@@ -34,14 +34,10 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
         _loggerFactory = loggerFactory;
         var opts = options.Value;
 
-        //TODO: validate options when DI registers
-        int capacity = opts.MaxCapacity < 1 ? 200 : opts.MaxCapacity;
-        Capacity = capacity;
-
-        //TODO: validate flush interval when DI registers
-        _flushInterval = opts.FlushInterval < TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : opts.FlushInterval;
-        //TODO: validate max batch size when DI registers
-        _maxBatchSize = opts.MaxBatchSize < 1 ? 50 : opts.MaxBatchSize;
+        // assume options have been validated by DI
+        Capacity = opts.MaxCapacity;;
+        _flushInterval = opts.FlushInterval;
+        _maxBatchSize = opts.MaxBatchSize;
         _batchMode = opts.Mode;
 
         _pendingLogEntries = new LogEntry[_maxBatchSize];
@@ -50,7 +46,6 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
         _flushTimer = timeProvider.CreateTimer(FlushCallback, this, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
 
         // Prepare channel
-        //TODO: check overflow
         int queueCapacity = Capacity*2;
         _logQueue = Channel.CreateBounded<LogEntry>(new BoundedChannelOptions(queueCapacity)
         {
@@ -61,7 +56,7 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
 
         // Prepare ring buffer
         _ringBufferLock = new Lock();
-        _logRingBuffer = new LogEntry[capacity];
+        _logRingBuffer = new LogEntry[Capacity];
         _ringBufferTopIndex = 0;
 
         _cts = new CancellationTokenSource();
