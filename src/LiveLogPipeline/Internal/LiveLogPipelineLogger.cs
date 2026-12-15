@@ -31,6 +31,10 @@ internal class LiveLogPipelineLogger : ILogger
         {
             return false;
         }
+        if (_core.IsDisposed)
+        {
+            return false;
+        }
         return logLevel != LogLevel.None && logLevel >= _options.MinLogLevel;
     }
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)

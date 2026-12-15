@@ -28,7 +28,8 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
     private bool _isTimerRunning;
     private readonly ITimer _flushTimer;
 
-    private bool _disposed;
+    private volatile bool _disposed;
+    internal bool IsDisposed => _disposed;
     public LiveLogPipelineCore(LiveLogPipelineCoreLoggerFactory loggerFactory, IOptions<LiveLogPipelineOptions> options, TimeProvider timeProvider)
     {
         _loggerFactory = loggerFactory;

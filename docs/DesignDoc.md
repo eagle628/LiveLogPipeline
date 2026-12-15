@@ -65,6 +65,7 @@ Second
   - 定周期バッチ集約モード
     - **デフォルトモード**：`Periodic`モード: 最大遅延時間 `FlushInterval` または最大バッチ件数 `MaxBatchSize` 到達でFlush。計測開始時点は、最初のログから計測するものとする。
     - `Debounce`モード：quiet timer を毎ログでリセットする一方、quiet timerが`FlushInterval`到達または最大バッチ件数 `MaxBatchSize` 到達でFlush
+      - このモードの場合タイマー競合時は早期Flushされ得る。
   - タイマー制御は決定論的かつ高速な単体テストを実現するため、すべて `TimeProvider`（.NET 8+）経由で実行する。
   - **Fast パス**: コールバック引数に `ReadOnlySpan<LogEntry>` を使用して非同期持ち出しを言語仕様で遮断し、`ArrayPool<LogEntry>` から借りたバッファを通知完了直後に自動返却する。これはCallbackがThrowした場合も同様である。ref structを利用するため、Delegateによる実装となる。
     - バッファ所有権に基づく batch delivery は追加配列割り当てなしにすること。
@@ -97,14 +98,15 @@ Second
 
 ### インスタンスライフサイクル
 
-- `Dispose` は同期 API とし、コールバック完了を待たずに制御を呼び出し元へ返す。
-  - 複数回または並行して呼び出しても安全（冪等）とする。
-  - 最初の `Dispose` では、次の順でシャットダウン状態へ遷移する。
+- `DisposeAsync` は非同期 API とし、コールバック完了を待ち制御を呼び出し元へ返す。
+  - 複数回呼び出しても安全（冪等）とする。
+  - 最初の `DisposeAsync` では、次の順でシャットダウン状態へ遷移する。
     1. 新規 `ILogger.Log` の受理を停止する。
     2. Timer を停止し、Channel を完了状態にする。
     3. 保留中の Channel データおよび未FlushのBatchを破棄する。
     4. ライブラリが保持する Fast / Safe 購読者参照を解除する。
-    5. Consumer task にキャンセルを通知し、完了待ちをせずに `Dispose` を終了する。
+    5. Consumer task にキャンセルを通知し、完了を待機する。
+  - この破棄は公開APIではなく内部処理とする。
 - `Dispose` と並行する `ILogger.Log` は、Dispose開始前に状態確認へ成功したものを含め、Ringへの格納やPush配信が行われない場合がある。ロギング呼び出し元を停止処理でブロックしない。
 - Dispose後の `ILogger.Log` / `IsEnabled` は例外を送出せず、`IsEnabled` は `false` を返し、ログは無視する。Host終了中の遅延ログを障害にしないためである。
 - ~~Dispose後の `GetSnapshot` / `CopyTo` は `ObjectDisposedException` を送出する~~。
