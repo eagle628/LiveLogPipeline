@@ -26,6 +26,11 @@ internal class LiveLogPipelineLogger : ILogger
     }
     public bool IsEnabled(LogLevel logLevel)
     {
+        // the log does not through from the LiveLogPipelineCore itself
+        if (_categoryName == LiveLogPipelineCore.LOGGER_CATEGORY_NAME)
+        {
+            return false;
+        }
         return logLevel != LogLevel.None && logLevel >= _options.MinLogLevel;
     }
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)

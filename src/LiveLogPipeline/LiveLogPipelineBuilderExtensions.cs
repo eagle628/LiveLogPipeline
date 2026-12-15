@@ -14,6 +14,7 @@ public static class LiveLogPipelineBuilderExtensions
         builder.AddConfiguration();
 
         // Register the LiveLogPipeline logger provider
+        builder.Services.TryAddSingleton<LiveLogPipelineCoreLoggerFactory>(sp => new LiveLogPipelineCoreLoggerFactory(() => sp.GetRequiredService<ILoggerFactory>()));
         builder.Services.TryAddSingleton<LiveLogPipelineCore>();
         builder.Services.TryAddSingleton<ILiveLogPipeline>(provider => provider.GetRequiredService<LiveLogPipelineCore>());
         builder.Services.TryAddSingleton<ILoggerProvider, LiveLogPipelineLoggerProvider>();

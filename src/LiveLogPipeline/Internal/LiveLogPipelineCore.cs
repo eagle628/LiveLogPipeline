@@ -8,7 +8,8 @@ namespace LiveLogPipeline.Internal;
 
 internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
 {
-    private readonly ILogger<LiveLogPipelineCore> _logger;
+    internal static readonly string LOGGER_CATEGORY_NAME = typeof(LiveLogPipelineCore).FullName!;
+    private readonly LiveLogPipelineCoreLoggerFactory _loggerFactory;
     private readonly Channel<LogEntry> _logQueue;
     private readonly Task _processingTask;
     private readonly CancellationTokenSource _cts;
@@ -28,9 +29,9 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
     private readonly ITimer _flushTimer;
 
     private bool _disposed;
-    public LiveLogPipelineCore(ILogger<LiveLogPipelineCore> logger, IOptions<LiveLogPipelineOptions> options, TimeProvider timeProvider)
+    public LiveLogPipelineCore(LiveLogPipelineCoreLoggerFactory loggerFactory, IOptions<LiveLogPipelineOptions> options, TimeProvider timeProvider)
     {
-        _logger = logger;
+        _loggerFactory = loggerFactory;
         var opts = options.Value;
 
         //TODO: validate options when DI registers
@@ -228,7 +229,14 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while invoking the single target of LogBatchReceived.");
+                try
+                {
+                    Logger.LogError(ex, "An error occurred while invoking the single target of LogBatchReceived.");
+                }
+                catch
+                {
+                    // ignore any exceptions thrown while logging the error
+                }
             }
             return;
         }
@@ -241,7 +249,14 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while invoking a subscriber of LogBatchReceived.");
+                try
+                {
+                    Logger.LogError(ex, "An error occurred while invoking a subscriber of LogBatchReceived.");
+                }
+                catch
+                {
+                    // ignore any exceptions thrown while logging the error
+                }
             }
         }
     }
@@ -277,7 +292,14 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "While stopping the log processing task, an error occurred.");
+            try
+            {
+                Logger.LogError(ex, "While stopping the log processing task, an error occurred.");
+            }
+            catch
+            {
+                // ignore any exceptions thrown while disposing the log processing task
+            }
         }
         finally
         {
@@ -293,4 +315,5 @@ internal sealed class LiveLogPipelineCore : ILiveLogPipeline, IAsyncDisposable
         LogBatchReceived = null;
         LogBatchReceivedFast = null;
     }
+    private ILogger Logger => _loggerFactory.CreateLogger(LOGGER_CATEGORY_NAME);
 }
