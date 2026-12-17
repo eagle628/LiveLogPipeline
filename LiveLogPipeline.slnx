@@ -2,6 +2,9 @@
   <Folder Name="/src/">
     <Project Path="src/LiveLogPipeline/LiveLogPipeline.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/LiveLogPipeline.WpfSample/LiveLogPipeline.WpfSample.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LiveLogPipeline.Tests/LiveLogPipeline.Tests.csproj" />
   </Folder>
