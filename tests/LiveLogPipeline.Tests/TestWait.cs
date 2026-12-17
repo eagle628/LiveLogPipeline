@@ -1,0 +1,26 @@
+namespace LiveLogPipeline.Tests;
+
+internal static class TestWait
+{
+    public static async Task<LogBatchEventArgs> WaitForBatchAsync(ILiveLogPipeline pipeline)
+    {
+        var completion = new TaskCompletionSource<LogBatchEventArgs>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Action<LogBatchEventArgs> handler = args =>
+        {
+            completion.TrySetResult(args);
+        };
+
+        pipeline.LogBatchReceived += handler;
+
+        try
+        {
+            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        finally
+        {
+            pipeline.LogBatchReceived -= handler;
+        }
+    }
+}
