@@ -34,9 +34,27 @@
             <ProgressBar Width="80"
                          Height="16"
                          IsIndeterminate="{Binding IsBursting}" />
+            <Separator />
+            <Button Command="{Binding ClearCommand}"
+                    Content="Clear" />
+            <Button Command="{Binding ReloadSnapshotCommand}"
+                    Content="Reload snapshot" />
+            <Button Command="{Binding CopyCommand}"
+                    Content="Copy visible" />
+            <ComboBox Width="110"
+                      ItemsSource="{Binding LogLevelFilters}"
+                      SelectedItem="{Binding SelectedLogLevelFilter}" />
+            <CheckBox Margin="8,0"
+                      VerticalAlignment="Center"
+                      Content="Auto-scroll"
+                      IsChecked="{Binding AutoScroll}" />
+            <TextBlock Margin="8,0"
+                       VerticalAlignment="Center"
+                       Text="{Binding DisplayLimit, StringFormat=Display limit: {0}}" />
         </ToolBar>
 
-        <DataGrid ItemsSource="{Binding Logs}"
+        <DataGrid x:Name="LogGrid"
+                  ItemsSource="{Binding FilteredLogs}"
                   Grid.Row="1"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
