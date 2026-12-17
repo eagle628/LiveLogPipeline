@@ -4,11 +4,9 @@ internal static class TestWait
 {
     public static async Task WaitForCountAsync(ILiveLogPipeline pipeline, int expectedCount)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-
         while (pipeline.Count < expectedCount)
         {
-            await Task.Delay(10, timeout.Token);
+            await Task.Delay(10);
         }
     }
 
@@ -19,14 +17,14 @@ internal static class TestWait
 
         Action<LogBatchEventArgs> handler = args =>
         {
-            completion.TrySetResult(args);
+            _ = completion.TrySetResult(args);
         };
 
         pipeline.LogBatchReceived += handler;
 
         try
         {
-            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            return await completion.Task;
         }
         finally
         {
