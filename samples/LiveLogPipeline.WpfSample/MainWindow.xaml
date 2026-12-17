@@ -10,7 +10,34 @@
         MinWidth="640"
         MinHeight="400">
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ToolBar Grid.Row="0">
+            <Button Command="{Binding LogInformationCommand}"
+                    Content="Information" />
+            <Button Command="{Binding LogErrorCommand}"
+                    Content="Error" />
+            <Separator />
+            <Button Command="{Binding StartContinuousCommand}"
+                    Content="Start continuous" />
+            <Button Command="{Binding StopContinuousCommand}"
+                    Content="Stop continuous" />
+            <TextBlock Margin="8,0"
+                       VerticalAlignment="Center"
+                       Text="{Binding IsContinuousGenerationRunning, StringFormat=Continuous: {0}}" />
+            <Separator />
+            <Button Command="{Binding GenerateBurstCommand}"
+                    Content="Generate 5,000 logs" />
+            <ProgressBar Width="80"
+                         Height="16"
+                         IsIndeterminate="{Binding IsBursting}" />
+        </ToolBar>
+
         <DataGrid ItemsSource="{Binding Logs}"
+                  Grid.Row="1"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"

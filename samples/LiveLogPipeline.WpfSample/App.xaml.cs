@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using LiveLogPipeline.WpfSample.Services;
 using LiveLogPipeline.WpfSample.ViewModels;
 using System.Windows;
 
@@ -15,6 +16,8 @@ public partial class App : Application
 
         var builder = Host.CreateApplicationBuilder(e.Args);
         _ = builder.Services.AddLogging(logging => logging.AddLiveLogPipeline());
+        _ = builder.Services.AddSingleton<DemoLogProducer>();
+        _ = builder.Services.AddHostedService(provider => provider.GetRequiredService<DemoLogProducer>());
         _ = builder.Services.AddSingleton<MainWindowViewModel>();
         _ = builder.Services.AddSingleton<MainWindow>();
 
