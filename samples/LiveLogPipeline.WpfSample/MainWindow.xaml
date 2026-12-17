@@ -4,7 +4,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="LiveLogPipeline WPF Sample"
+        Title="{Binding Title}"
         Width="1000"
         Height="700"
         MinWidth="640"
@@ -13,6 +13,6 @@
         <TextBlock HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    FontSize="24"
-                   Text="LiveLogPipeline WPF Sample" />
+                   Text="{Binding Title}" />
     </Grid>
 </Window>
