@@ -5,7 +5,7 @@ namespace LiveLogPipeline.Tests;
 
 public sealed class RingSnapshotTests
 {
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task GetSnapshot_ReturnsChronologicalEntries()
     {
         await using var provider = CreatePipeline(capacity: 5);
@@ -26,7 +26,7 @@ public sealed class RingSnapshotTests
         Assert.Equal([0, 1, 2], snapshot.Select(entry => entry.SequenceId));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task GetSnapshot_DropsOldestWhenCapacityIsExceeded()
     {
         await using var provider = CreatePipeline(capacity: 3);
@@ -48,7 +48,7 @@ public sealed class RingSnapshotTests
         Assert.Equal([1, 2, 3], snapshot.Select(entry => entry.SequenceId));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task GetSnapshot_ReturnsIndependentArray()
     {
         await using var provider = CreatePipeline(capacity: 3);
@@ -65,7 +65,7 @@ public sealed class RingSnapshotTests
         Assert.Equal("original", pipeline.GetSnapshot()[0].Message);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task CopyTo_CopiesEntriesInChronologicalOrder()
     {
         await using var provider = CreatePipeline(capacity: 5);
@@ -86,7 +86,7 @@ public sealed class RingSnapshotTests
         Assert.Equal(["message-1", "message-2", "message-3"], destination.Take(copiedCount).Select(entry => entry.Message));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task CopyTo_WrapsRingAndReturnsNewestCapacityEntries()
     {
         await using var provider = CreatePipeline(capacity: 3);
@@ -107,7 +107,7 @@ public sealed class RingSnapshotTests
         Assert.Equal(["message-3", "message-4", "message-5"], destination.Select(entry => entry.Message));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task CopyTo_ThrowsWhenDestinationIsTooSmall()
     {
         await using var provider = CreatePipeline(capacity: 3);
@@ -124,7 +124,7 @@ public sealed class RingSnapshotTests
         Assert.Equal("destination", exception.ParamName);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task EmptyPipeline_GetSnapshotAndCopyToReturnZero()
     {
         await using var provider = CreatePipeline(capacity: 3);
@@ -141,7 +141,7 @@ public sealed class RingSnapshotTests
         Assert.All(destination, entry => Assert.Equal(default, entry));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task CopyTo_ReturnsExactlyStoredCountForCapacityEntryArray()
     {
         await using var provider = CreatePipeline(capacity: 2);

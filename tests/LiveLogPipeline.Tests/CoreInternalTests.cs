@@ -7,7 +7,7 @@ namespace LiveLogPipeline.Tests;
 
 public sealed class CoreInternalTests
 {
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task Core_CanBeCreatedWithInternalCapacityAndPublicProperties()
     {
         await using var core = CreateCore(capacity: 4, maxBatchSize: 2);
@@ -17,7 +17,7 @@ public sealed class CoreInternalTests
         Assert.False(core.IsDisposed);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task Core_DirectEnqueueMaintainsChronologicalRing()
     {
         await using var core = CreateCore(capacity: 5, maxBatchSize: 1);
@@ -35,7 +35,7 @@ public sealed class CoreInternalTests
         Assert.Equal([0, 1, 2], snapshot.Select(entry => entry.SequenceId));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task Core_DirectEnqueueWrapsAtCapacity()
     {
         await using var core = CreateCore(capacity: 3, maxBatchSize: 1);
@@ -54,7 +54,7 @@ public sealed class CoreInternalTests
         Assert.Equal([2, 3, 4], snapshot.Select(entry => entry.SequenceId));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task Core_CopyToUsesCapacityAwareRingCopy()
     {
         await using var core = CreateCore(capacity: 3, maxBatchSize: 1);
@@ -73,7 +73,7 @@ public sealed class CoreInternalTests
         Assert.Equal(["entry-2", "entry-3", "entry-4"], destination.Select(entry => entry.Message));
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task Core_CopyToRejectsTooSmallDestination()
     {
         await using var core = CreateCore(capacity: 3, maxBatchSize: 1);
@@ -86,7 +86,7 @@ public sealed class CoreInternalTests
         Assert.Equal("destination", exception.ParamName);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task Core_DisposeIsIdempotentAndStopsFurtherEnqueue()
     {
         var core = CreateCore(capacity: 3, maxBatchSize: 1);

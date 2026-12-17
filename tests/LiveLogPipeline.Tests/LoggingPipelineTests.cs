@@ -82,7 +82,7 @@ public sealed class LoggingPipelineTests
         Assert.Equal(LogLevel.Error, options.MinLogLevel);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task AddLiveLogPipeline_ReturnsSingletonPipeline()
     {
         var services = new ServiceCollection();
@@ -96,7 +96,7 @@ public sealed class LoggingPipelineTests
         Assert.Equal(first.Capacity, second.Capacity);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task RealLogger_MinLogLevelFiltersBeforeFormatting()
     {
         var services = new ServiceCollection();
@@ -140,7 +140,7 @@ public sealed class LoggingPipelineTests
         acceptedFormatter.Verify(formatter => formatter("warning", null), Times.Once);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task RealLogger_IncludedEventIdsFilterBeforeFormatting()
     {
         var services = new ServiceCollection();
@@ -182,7 +182,7 @@ public sealed class LoggingPipelineTests
         acceptedFormatter.Verify(formatter => formatter("accepted", null), Times.Once);
     }
 
-    [Theory]
+    [Theory(Timeout = 5000)]
     [InlineData(true)]
     [InlineData(false)]
     public async Task RealLogger_NullOrEmptyIncludedEventIdsAllowAll(bool useEmptySet)
@@ -207,7 +207,7 @@ public sealed class LoggingPipelineTests
         Assert.Equal(2, pipeline.GetSnapshot().Length);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task RealLogger_StoresEntryMetadata()
     {
         var services = new ServiceCollection();
@@ -244,7 +244,7 @@ public sealed class LoggingPipelineTests
         Assert.True(entry.Timestamp <= DateTimeOffset.UtcNow);
     }
 
-    [Fact]
+    [Fact(Timeout = 5000)]
     public async Task RealLogger_LogLevelNoneIsNeverEnabled()
     {
         var services = new ServiceCollection();
