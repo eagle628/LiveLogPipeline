@@ -15,6 +15,13 @@ LiveLogPipelineをWPFアプリへ組み込むためのサンプルです。Gener
 dotnet run --project samples\LiveLogPipeline.WpfSample
 ```
 
+ソリューションの `Debug` / `Release` 構成はサンプルを含む全プロジェクトをビルドします。ライブラリとテストのみをビルドする場合は、リポジトリのルートで次のいずれかを実行します。
+
+```powershell
+dotnet build LiveLogPipeline.slnx -c LibraryDebug
+dotnet build LiveLogPipeline.slnx -c LibraryRelease
+```
+
 ## 機能
 
 - Information、Error、例外を含む単発ログの生成

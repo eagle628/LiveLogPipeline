@@ -1,9 +1,22 @@
 <Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <BuildType Name="LibraryDebug" />
+    <BuildType Name="LibraryRelease" />
+    <ProjectType>
+      <BuildType Solution="LibraryDebug|*" Project="Debug" />
+      <BuildType Solution="LibraryRelease|*" Project="Release" />
+    </ProjectType>
+  </Configurations>
   <Folder Name="/src/">
     <Project Path="src/LiveLogPipeline/LiveLogPipeline.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="samples/LiveLogPipeline.WpfSample/LiveLogPipeline.WpfSample.csproj" />
+    <Project Path="samples/LiveLogPipeline.WpfSample/LiveLogPipeline.WpfSample.csproj">
+      <Build Solution="LibraryDebug|*" Project="false" />
+      <Build Solution="LibraryRelease|*" Project="false" />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LiveLogPipeline.Tests/LiveLogPipeline.Tests.csproj" />
