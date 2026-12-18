@@ -295,3 +295,7 @@ dotnet build LiveLogPipeline.slnx -c LibraryDebug
 
 - [設計書](docs/DesignDoc.md)
 - [WPF サンプル](samples/LiveLogPipeline.WpfSample/README.md)
+
+## ライセンス
+
+[MIT License](LICENSE)
