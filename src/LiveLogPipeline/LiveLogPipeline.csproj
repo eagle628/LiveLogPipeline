@@ -4,6 +4,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <PackageId>LiveLogPipeline</PackageId>
+    <Authors>eagle628</Authors>
+    <Description>An in-memory logging pipeline for Microsoft.Extensions.Logging with bounded history and batched delivery.</Description>
+    <PackageTags>logging;microsoft-extensions-logging;in-memory;ring-buffer;log-viewer;real-time;batching;diagnostics;generic-host</PackageTags>
+    <PackageProjectUrl>https://github.com/eagle628/LiveLogPipeline</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/eagle628/LiveLogPipeline.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Copyright>Copyright (c) 2026 eagle628</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,6 +24,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LiveLogPipeline.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

@@ -250,7 +250,7 @@ private void OnLogBatchReceived(LogBatchEventArgs args)
 
 Updating UI collections, limiting displayed entries, and trimming old items are the consumer's responsibility. A startup `GetSnapshot()` and an initial Push batch can overlap, so use `SequenceId` to suppress duplicates when necessary.
 
-See the [WPF sample](samples/LiveLogPipeline.WpfSample/README.md) and [MainWindowViewModel](samples/LiveLogPipeline.WpfSample/ViewModels/MainWindowViewModel.cs) for a complete example.
+See the [WPF sample](https://github.com/eagle628/LiveLogPipeline/tree/main/samples/LiveLogPipeline.WpfSample) and [MainWindowViewModel](https://github.com/eagle628/LiveLogPipeline/blob/main/samples/LiveLogPipeline.WpfSample/ViewModels/MainWindowViewModel.cs) for a complete example.
 
 ## Lifecycle
 
@@ -293,9 +293,9 @@ dotnet build LiveLogPipeline.slnx -c LibraryDebug
 
 ## Related Documentation
 
-- [Design document](docs/DesignDoc.md)
-- [WPF sample](samples/LiveLogPipeline.WpfSample/README.md)
+- [Design document](https://github.com/eagle628/LiveLogPipeline/blob/main/docs/DesignDoc.md)
+- [WPF sample](https://github.com/eagle628/LiveLogPipeline/tree/main/samples/LiveLogPipeline.WpfSample)
 
 ## License
 
-[MIT License](LICENSE)
+[MIT License](https://github.com/eagle628/LiveLogPipeline/blob/main/LICENSE)
