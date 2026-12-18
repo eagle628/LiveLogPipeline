@@ -1,32 +1,32 @@
 # LiveLogPipeline
 
-`LiveLogPipeline` は、`Microsoft.Extensions.Logging` から出力されたログを、インメモリのリングバッファへ非ブロッキングで蓄積する .NET ライブラリです。直近ログのスナップショット取得と、差分ログのバッチ通知を提供します。
+`LiveLogPipeline` is a .NET library that captures logs emitted through `Microsoft.Extensions.Logging`, stores them in an in-memory ring buffer without blocking producers, and provides both snapshots and batched delta delivery.
 
-## 特徴
+## Features
 
-- `ILogger` を既存のロギング構成に追加するだけで利用可能
-- `MaxCapacity` 件の直近ログを古い順に保持し、容量超過時は最も古いログを破棄
-- バッチを定周期またはデバウンスで配信
-- UI や非同期処理へ安全に渡せる Safe パス
-- `ReadOnlySpan<LogEntry>` で低アロケーション処理を行う Fast パス
-- `GetSnapshot()` と `CopyTo(Span<LogEntry>)` による Pull 取得
-- Generic Host の終了と同じライフサイクルで停止
-- Console、File、Serilog などの他のロギングプロバイダーと併用可能
+- Add it to an existing logging configuration with a single call
+- Retain the latest `MaxCapacity` logs in chronological order and discard older entries when the buffer is full
+- Deliver batches periodically or with debounce behavior
+- Use a Safe path for UI dispatchers, asynchronous consumers, and regular event handlers
+- Use a Fast path with `ReadOnlySpan<LogEntry>` for low-allocation synchronous processing
+- Pull logs with `GetSnapshot()` or `CopyTo(Span<LogEntry>)`
+- Follow the Generic Host disposal lifecycle
+- Coexist with Console, File, Serilog, and other logging providers
 
-対象は .NET 10 です。
+The library targets .NET 10.
 
 > [!NOTE]
-> ログはメモリ内にだけ保持されます。ファイル出力、外部送信、ログの永続化はこのライブラリの責務ではありません。
+> Logs are stored only in memory. Persistence, file output, and external delivery are not responsibilities of this library.
 
-## 導入
+## Installation
 
-リポジトリからソースを参照する場合は、アプリケーションのプロジェクトに参照を追加します。
+When referencing the repository source, add a project reference to your application:
 
 ```powershell
 dotnet add YourApp.csproj reference src\LiveLogPipeline\LiveLogPipeline.csproj
 ```
 
-Generic Host でログプロバイダーを登録します。
+Register the logging provider with the Generic Host:
 
 ```csharp
 using LiveLogPipeline;
@@ -50,17 +50,17 @@ using var host = builder.Build();
 await host.RunAsync();
 ```
 
-`AddLiveLogPipeline()` は、パイプラインとロガープロバイダーを DI に Singleton として登録します。`ILiveLogPipeline` は次のように解決できます。
+`AddLiveLogPipeline()` registers the pipeline and logger provider as singletons. Resolve `ILiveLogPipeline` from DI as follows:
 
 ```csharp
 var pipeline = host.Services.GetRequiredService<ILiveLogPipeline>();
 ```
 
-## 設定
+## Configuration
 
 ### appsettings.json
 
-`Logging:LiveLogPipeline` セクションを使用します。
+Use the `Logging:LiveLogPipeline` section:
 
 ```json
 {
@@ -80,7 +80,7 @@ var pipeline = host.Services.GetRequiredService<ILiveLogPipeline>();
 }
 ```
 
-設定ファイルだけを使う場合は、引数なしで登録できます。
+When using only configuration-file values, register the provider without arguments:
 
 ```csharp
 builder.Services.AddLogging(logging =>
@@ -89,26 +89,26 @@ builder.Services.AddLogging(logging =>
 });
 ```
 
-実行時の動的な設定再読み込みはサポートされません。
+Runtime configuration reload is not supported.
 
-### オプション
+### Options
 
-| プロパティ | 既定値 | 説明 |
+| Property | Default | Description |
 | --- | ---: | --- |
-| `MaxCapacity` | `200` | 保持する直近ログの最大件数 |
-| `FlushInterval` | `100 ms` | バッチ通知を行うまでの時間 |
-| `MaxBatchSize` | `100` | 1 バッチの最大件数 |
-| `Mode` | `Periodic` | `Periodic` または `Debounce` |
-| `MinLogLevel` | `Information` | このレベル以上のログを受け付ける |
-| `IncludedEventIds` | `null` | 受け付ける `EventId`。`null` または空ならすべて受け付ける |
+| `MaxCapacity` | `200` | Maximum number of retained recent log entries |
+| `FlushInterval` | `100 ms` | Time before a pending batch is delivered |
+| `MaxBatchSize` | `100` | Maximum number of entries in one batch |
+| `Mode` | `Periodic` | `Periodic` or `Debounce` |
+| `MinLogLevel` | `Information` | Minimum log level accepted by the pipeline |
+| `IncludedEventIds` | `null` | Accepted event IDs; `null` or an empty set accepts all IDs |
 
-`MinLogLevel` と `IncludedEventIds` はメッセージの文字列フォーマット前に評価されます。対象外のログではフォーマッターが呼ばれません。
+`MinLogLevel` and `IncludedEventIds` are evaluated before the message formatter runs. The formatter is not invoked for filtered-out logs.
 
-`MaxCapacity` は 1 から `int.MaxValue / 2`、`FlushInterval` は 1 ミリ秒から 1 日、`MaxBatchSize` は 1 から `int.MaxValue` で指定してください。無効な値は Options の検証でエラーになります。
+`MaxCapacity` must be between 1 and `int.MaxValue / 2`. `FlushInterval` must be between 1 millisecond and 1 day. `MaxBatchSize` must be between 1 and `int.MaxValue`. Invalid values are rejected by options validation.
 
-## ログの生成
+## Emitting Logs
 
-通常の `ILogger` を使います。
+Use the standard `ILogger` API:
 
 ```csharp
 public sealed class Worker(ILogger<Worker> logger)
@@ -123,10 +123,10 @@ public sealed class Worker(ILogger<Worker> logger)
 }
 ```
 
-リングバッファには次の `LogEntry` 情報が保持されます。
+Each retained `LogEntry` contains:
 
-- `SequenceId`: パイプライン内で採番された単調な連番
-- `Timestamp`: ログ生成時の UTC タイムスタンプ
+- `SequenceId`: A monotonically increasing sequence number assigned by the pipeline
+- `Timestamp`: The UTC timestamp at the time the log was emitted
 - `LogLevel`
 - `EventId`
 - `Category`
@@ -134,13 +134,13 @@ public sealed class Worker(ILogger<Worker> logger)
 - `Exception`
 - `ManagedThreadId`
 
-## Push: リアルタイムバッチ通知
+## Push: Real-Time Batch Delivery
 
-Push 通知は前回の Flush 後に処理された差分だけを含みます。購読者ごとのカーソルはありません。
+Push delivery contains only entries processed after the previous flush. It does not maintain a separate cursor for each subscriber.
 
-### Safe パス
+### Safe path
 
-UI の Dispatcher、非同期処理、通常のイベントハンドラーへ渡す場合は `LogBatchReceived` を使います。
+Use `LogBatchReceived` when forwarding entries to a UI dispatcher, asynchronous processing, or a regular event handler:
 
 ```csharp
 void Subscribe(ILiveLogPipeline pipeline)
@@ -162,13 +162,13 @@ void OnLogBatchReceived(LogBatchEventArgs args)
 }
 ```
 
-Safe パスではバッチごとに独立した配列が作成され、イベント引数の `ReadOnlyMemory<LogEntry>` として渡されます。購読者の同期例外は隔離され、後続の購読者も呼び出されます。
+The Safe path creates an independent array for each batch and delivers it through the `ReadOnlyMemory<LogEntry>` event argument. Synchronous exceptions from one subscriber are isolated so that later subscribers are still invoked.
 
-Safe パスは、コールバック終了後もデータを保持したり、Dispatcher へ非同期に引き渡したりできる経路です。コールバック自体は短時間で終了させ、実際の UI 更新は利用側で適切なスレッドへマーシャリングしてください。
+The Safe path can retain batch data after the callback returns or pass it asynchronously to a dispatcher. The callback itself should finish quickly; perform UI updates on the appropriate thread.
 
-### Fast パス
+### Fast path
 
-コールバック内で同期的に完了する低アロケーション処理には `LogBatchReceivedFast` を使います。
+Use `LogBatchReceivedFast` for low-allocation processing that completes synchronously inside the callback:
 
 ```csharp
 void OnBatch(ReadOnlySpan<LogEntry> entries)
@@ -183,18 +183,18 @@ pipeline.LogBatchReceivedFast += OnBatch;
 pipeline.LogBatchReceivedFast -= OnBatch;
 ```
 
-`ReadOnlySpan<LogEntry>` は借用バッファを参照し、コールバックから非同期に持ち出せません。コールバックから戻った後、バッファは `ArrayPool<LogEntry>` に返却されます。コールバックが例外を送出した場合もバッファは返却されますが、例外は伝播し、後続の購読者は保証されません。
+The `ReadOnlySpan<LogEntry>` references a borrowed buffer and cannot escape the callback. The buffer is returned to `ArrayPool<LogEntry>` after the callback returns, including when the callback throws. Exceptions propagate from the Fast path, and later subscribers are not guaranteed to run.
 
-Safe パスと Fast パスの両方に購読者がいる場合、Safe パスが先に呼び出されます。いずれの経路でも、購読者が自身で起動した非同期処理はパイプラインの管理対象外です。
+When both paths have subscribers, the Safe path runs first. Work started asynchronously by a subscriber is not managed by the pipeline.
 
-### バッチモード
+### Batch modes
 
-- `Periodic`: 最初のログから `FlushInterval` を計測し、期限または `MaxBatchSize` 到達時に Flush します。途中でログが追加されてもタイマーはリセットされません。
-- `Debounce`: ログごとに待機時間をリセットし、`FlushInterval` の無通信期間が経過するか、`MaxBatchSize` に到達すると Flush します。
+- `Periodic`: Measures `FlushInterval` from the first entry in a batch. Additional entries do not reset the timer. The batch is delivered when the interval expires or `MaxBatchSize` is reached.
+- `Debounce`: Resets the timer for every entry. The batch is delivered after a quiet period of `FlushInterval` or when `MaxBatchSize` is reached.
 
-## Pull: 直近ログの取得
+## Pull: Reading Recent Logs
 
-### 独立した配列として取得
+### Independent array
 
 ```csharp
 LogEntry[] snapshot = pipeline.GetSnapshot();
@@ -205,9 +205,9 @@ foreach (var entry in snapshot)
 }
 ```
 
-戻り値は呼び出し時点の履歴を時系列順で含む独立配列です。
+The returned array contains the committed history in chronological order at the time of the call and is independent of the pipeline's storage.
 
-### 呼び出し側のバッファへコピー
+### Copy into caller-owned storage
 
 ```csharp
 LogEntry[] buffer = ArrayPool<LogEntry>.Shared.Rent(pipeline.Capacity);
@@ -216,7 +216,7 @@ try
     int count = pipeline.CopyTo(buffer);
     ReadOnlySpan<LogEntry> entries = buffer.AsSpan(0, count);
 
-    // ここで entries を同期的に処理する
+    // Process entries synchronously here.
 }
 finally
 {
@@ -224,11 +224,11 @@ finally
 }
 ```
 
-コピー先の長さが `pipeline.Count` 未満の場合、`ArgumentException` が発生します。戻り値はコピーされた件数です。
+If the destination is shorter than `pipeline.Count`, `CopyTo` throws an `ArgumentException`. The return value is the number of copied entries.
 
-## WPF などの UI への組み込み
+## WPF and Other UI Frameworks
 
-`LogBatchReceivedFast` の Span を Dispatcher へ非同期で渡してはいけません。UI では Safe パスを購読し、`ReadOnlyMemory<LogEntry>` を Dispatcher へ渡します。
+Do not pass the Fast path span to a dispatcher asynchronously. For UI consumers, subscribe to the Safe path and pass its `ReadOnlyMemory<LogEntry>` to the dispatcher:
 
 ```csharp
 private readonly Dispatcher _dispatcher;
@@ -248,54 +248,54 @@ private void OnLogBatchReceived(LogBatchEventArgs args)
 }
 ```
 
-UI 表示コレクションの更新、最大表示件数の制限、古い項目のトリミングは利用側の責務です。起動時の `GetSnapshot()` と購読直後の Push に重複が生じ得るため、必要に応じて `SequenceId` で除外してください。
+Updating UI collections, limiting displayed entries, and trimming old items are the consumer's responsibility. A startup `GetSnapshot()` and an initial Push batch can overlap, so use `SequenceId` to suppress duplicates when necessary.
 
-実際の WPF 構成例は [WPF サンプル](samples/LiveLogPipeline.WpfSample/README.md) と [MainWindowViewModel](samples/LiveLogPipeline.WpfSample/ViewModels/MainWindowViewModel.cs) を参照してください。
+See the [WPF sample](samples/LiveLogPipeline.WpfSample/README.md) and [MainWindowViewModel](samples/LiveLogPipeline.WpfSample/ViewModels/MainWindowViewModel.cs) for a complete example.
 
-## ライフサイクル
+## Lifecycle
 
-Generic Host から解決された `ILiveLogPipeline` は Host と同じ DI ライフサイクルで破棄されます。一般的には、パイプラインを手動で破棄する必要はありません。
+An `ILiveLogPipeline` resolved from a Generic Host is disposed with the host. You generally do not need to dispose it manually.
 
 ```csharp
 await host.StartAsync();
 
-// アプリケーションを実行
+// Run the application.
 
 await host.StopAsync();
 await host.DisposeAsync();
 ```
 
-停止中は新しいログの受理が止まり、タイマーと購読者参照が解除されます。停止時に Channel または未 Flush のバッチに残っているデータは破棄されるため、必要なログは事前に `GetSnapshot()` で取得するか、別の永続化 Sink にも記録してください。
+During shutdown, new logs stop being accepted, and timers and subscriber references are released. Data still waiting in the channel or in an unflushed batch is discarded. If those logs are required, read them with `GetSnapshot()` before shutdown or send them to a separate persistent sink.
 
-イベント購読者が保持している状態を明示的に解放する必要がある場合は、アプリケーション側でイベントを解除してください。停止後の `ILogger.Log` は無視され、`IsEnabled` は `false` を返します。
+Consumers should unsubscribe from events when they own resources that need explicit cleanup. After shutdown, `ILogger.Log` calls are ignored and `IsEnabled` returns `false`.
 
-## 負荷時の挙動
+## High-Load Behavior
 
-- `ILogger.Log` はロックや購読者コールバックの完了を待たず、非同期キューへ書き込みを試みます。
-- 内部 Channel は `DropOldest` です。高負荷時にキューまたはリングバッファの古いログが失われる可能性があります。
-- `LogBatchReceived` の購読者は高速に処理する必要があります。重い処理は利用側のキュー、Dispatcher、ワーカースレッドへ引き渡してください。
-- リングバッファの確定済み履歴だけが `GetSnapshot()` と `CopyTo()` から取得されます。Channel で処理待ちのログはスナップショットに含まれません。
-- `BeginScope` の状態は `LogEntry` に保持されません。
-- 機密情報のマスキングやアクセス制御はアプリケーションまたは前段のロギング構成で行ってください。
+- `ILogger.Log` attempts a non-blocking write to the internal asynchronous queue without waiting for locks or subscriber callbacks.
+- The internal implement uses `DropOldest`. Under load, older queued entries or ring-buffer entries can be discarded.
+- `LogBatchReceived` subscribers should be fast. Move expensive work to a consumer-owned queue, dispatcher, or worker thread.
+- `GetSnapshot()` and `CopyTo()` only return committed ring-buffer history; entries still waiting in the channel are not included.
+- Scope state is not retained in `LogEntry` because `BeginScope` is a no-op.
+- Mask sensitive data or enforce access control in the application or an upstream logging configuration.
 
-## ビルドとテスト
+## Build and Test
 
 ```powershell
 dotnet build LiveLogPipeline.slnx -c Debug
 dotnet test LiveLogPipeline.slnx -c Debug
 ```
 
-ライブラリとテストだけをビルドする場合:
+To build only the library and tests:
 
 ```powershell
 dotnet build LiveLogPipeline.slnx -c LibraryDebug
 ```
 
-## 関連ドキュメント
+## Related Documentation
 
-- [設計書](docs/DesignDoc.md)
-- [WPF サンプル](samples/LiveLogPipeline.WpfSample/README.md)
+- [Design document](docs/DesignDoc.md)
+- [WPF sample](samples/LiveLogPipeline.WpfSample/README.md)
 
-## ライセンス
+## License
 
 [MIT License](LICENSE)
