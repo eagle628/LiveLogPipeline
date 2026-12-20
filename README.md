@@ -13,12 +13,20 @@
 - Follow the Generic Host disposal lifecycle
 - Coexist with Console, File, Serilog, and other logging providers
 
-The library targets .NET 10.
+The library targets .NET 10 and uses Microsoft.Extensions 10.0.10 as its minimum dependency version. Its tests also run with Microsoft.Extensions 11.
 
 > [!NOTE]
 > Logs are stored only in memory. Persistence, file output, and external delivery are not responsibilities of this library.
 
 ## Installation
+
+After the package is published to NuGet.org, install it with:
+
+```powershell
+dotnet add YourApp.csproj package LiveLogPipeline
+```
+
+For a prerelease, specify its version with `--version`.
 
 When referencing the repository source, add a project reference to your application:
 
@@ -290,6 +298,22 @@ To build only the library and tests:
 ```powershell
 dotnet build LiveLogPipeline.slnx -c LibraryDebug
 ```
+
+The solution includes two test projects that share the same test code: one uses Microsoft.Extensions 10 and the other uses version 11. Running tests for the solution executes both projects automatically. Running an individual test project executes only its configured version.
+
+Both projects check the same behavioral expectations, including Host integration, configuration binding and validation, logging filters, and message delivery. Passing tests do not guarantee compatibility with every future version.
+
+`Microsoft.Extensions.TimeProvider.Testing` is a test-only package with a separate versioning scheme; it remains on its 10.x release for both runs.
+
+## Publishing
+
+The `Publish` GitHub Actions workflow publishes manually using NuGet Trusted Publishing:
+
+1. In NuGet.org, create a Trusted Publishing policy for the package owner with repository owner `eagle628`, repository `LiveLogPipeline`, and workflow file `Publish.yml`. Allow publishing new packages and new versions of `LiveLogPipeline` as needed. The workflow does not use a GitHub environment.
+2. Push a tag such as `v1.0.0` or `v1.0.0-preview1` pointing to the exact commit to release.
+3. From GitHub Actions, run `Publish` and enter the tag. The workflow tests the tagged commit with Microsoft.Extensions 10 and 11, packs it with 10 as the minimum dependency, strips the `v` to obtain the package version, and publishes it to NuGet.org.
+
+The workflow must exist on the default branch before it can be run manually. Existing package versions cannot be overwritten; use a new version for each release. Protect the workflow and release tags against unauthorized changes.
 
 ## Related Documentation
 
