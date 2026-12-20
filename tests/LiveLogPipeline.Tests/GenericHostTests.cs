@@ -108,6 +108,53 @@ public sealed class GenericHostTests
         await DisposeHostAsync(host);
     }
 
+    [Fact(Timeout = 5000)]
+    public async Task Host_ConfiguredFilteringAndFormattingAreApplied()
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration["Logging:LogLevel:Default"] = "Trace";
+        builder.Configuration["Logging:LiveLogPipeline:LogLevel:Default"] = "Warning";
+        builder.Configuration["Logging:LiveLogPipeline:IncludedEventIds:0"] = "42";
+        builder.Configuration["Logging:LiveLogPipeline:MaxBatchSize"] = "5";
+        builder.Logging.ClearProviders();
+        _ = builder.Services.AddLogging(logging => logging.AddLiveLogPipeline(options =>
+        {
+            options.MaxBatchSize = 1;
+            options.MinLogLevel = LogLevel.Information;
+        }));
+
+        var host = builder.Build();
+        try
+        {
+            await host.StartAsync();
+            var pipeline = host.Services.GetRequiredService<ILiveLogPipeline>();
+            var logger = host.Services.GetRequiredService<ILogger<HostTestCategory>>();
+            var options = host.Services.GetRequiredService<IOptions<LiveLogPipelineOptions>>().Value;
+            Assert.Equal(1, options.MaxBatchSize);
+            Assert.Equal([42], options.IncludedEventIds);
+            Assert.False(logger.IsEnabled(LogLevel.Information));
+            Assert.True(logger.IsEnabled(LogLevel.Warning));
+
+            var batchTask = TestWait.WaitForBatchAsync(pipeline);
+            logger.LogInformation(new EventId(42), "filtered by provider level");
+            logger.LogWarning(new EventId(41), "filtered by event id");
+            logger.LogWarning(new EventId(42, "OrderAccepted"), "Order {OrderId}", 123);
+
+            var batch = await batchTask;
+            var entry = Assert.Single(batch.Entries.ToArray());
+            Assert.Equal("Order 123", entry.Message);
+            Assert.Equal(42, entry.EventId.Id);
+            Assert.Equal("OrderAccepted", entry.EventId.Name);
+            Assert.Equal(LogLevel.Warning, entry.LogLevel);
+            Assert.Equal(["Order 123"], pipeline.GetSnapshot().Select(item => item.Message));
+            await host.StopAsync();
+        }
+        finally
+        {
+            await DisposeHostAsync(host);
+        }
+    }
+
     private static async Task DisposeHostAsync(IHost host)
     {
         if (host is IAsyncDisposable asyncDisposable)
