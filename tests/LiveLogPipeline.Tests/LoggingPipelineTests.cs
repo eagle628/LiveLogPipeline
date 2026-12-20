@@ -82,6 +82,37 @@ public sealed class LoggingPipelineTests
         Assert.Equal(LogLevel.Error, options.MinLogLevel);
     }
 
+    [Theory]
+    [InlineData("MaxCapacity", "0")]
+    [InlineData("MaxCapacity", "1073741824")]
+    [InlineData("FlushInterval", "00:00:00")]
+    [InlineData("MaxBatchSize", "0")]
+    [InlineData("Mode", "99")]
+    [InlineData("MinLogLevel", "99")]
+    public void AddLiveLogPipeline_RejectsInvalidConfiguredOptions(string key, string value)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"Logging:LiveLogPipeline:{key}"] = value
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        _ = services.AddSingleton<IConfiguration>(configuration);
+        _ = services.AddLogging(builder =>
+        {
+            _ = builder.AddConfiguration(configuration.GetSection("Logging"));
+            _ = builder.AddLiveLogPipeline();
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<LiveLogPipelineOptions>>();
+
+        var exception = Assert.Throws<OptionsValidationException>(() => options.Value);
+        Assert.Contains(exception.Failures, failure => failure.Contains(key, StringComparison.Ordinal));
+    }
+
     [Fact(Timeout = 5000)]
     public async Task AddLiveLogPipeline_ReturnsSingletonPipeline()
     {
