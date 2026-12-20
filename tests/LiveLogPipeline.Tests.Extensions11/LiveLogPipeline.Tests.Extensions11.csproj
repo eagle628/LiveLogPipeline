@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ExtensionsTestVersion>11.0.1</ExtensionsTestVersion>
+  </PropertyGroup>
+
+  <Import Project="..\LiveLogPipeline.Tests.Shared.props" />
+
+  <ItemGroup>
+    <Compile Include="..\LiveLogPipeline.Tests\*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
